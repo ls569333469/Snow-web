@@ -1,0 +1,41 @@
+# 忽略：凭据与运行时数据（绝不入库）
+# ── 配置（含 API Token / 代理密码）──
+.env
+.env.*
+!.env.example
+webhook_secret.txt
+
+# ── 账号凭据（含明文密码 / Cookie）──
+*login_creds*
+*mailtd_accounts*
+*账号与凭证*
+*全部账号*
+*.xlsx
+*.csv
+
+# ── HAR 抓包（体积大，含完整请求头与 Cookie）──
+har/
+*.har
+
+# ── 运行时数据 ──
+*region_*.jsonl
+region_v2.jsonl
+ip_history.jsonl
+domain_yield.jsonl
+pool_probe.jsonl
+s0_probe_409.jsonl
+webhook_raw/
+mailtd_accounts.jsonl
+
+# ── 派生文件 ──
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+
+# ── 导出产物 ──
+exports/
+*.xls
