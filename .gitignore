@@ -100,3 +100,8 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# 探测抓取的页面与产物
+web/*.html
+web/*.jsonl
+web/*.txt
