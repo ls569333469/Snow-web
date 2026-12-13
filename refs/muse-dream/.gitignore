@@ -1,0 +1,12 @@
+# 敏感数据，别提交
+.env
+accounts_*.json
+waitlist_*.json
+invite_pool.json
+ips.json
+fission_attempts.jsonl
+profiles/
+shots/
+__pycache__/
+*.pyc
+muse-hahaha.zip

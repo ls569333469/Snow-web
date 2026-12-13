@@ -1,0 +1,102 @@
+# ══════════════════════════════════════════════════
+#  密钥与凭据 —— 绝不能提交
+# ══════════════════════════════════════════════════
+.env
+*.env
+!.env.example
+**/.env
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Facebook / Meta / Google 会话 cookie
+fb_valid_cookies.json
+*_cookies.json
+*cookie*.json
+fb_raw.txt
+meta_session_cookies.json
+meta_profile_cookies.json
+
+# ══════════════════════════════════════════════════
+#  账号数据（真实邮箱 + 验证码 + 凭据）
+# ══════════════════════════════════════════════════
+artifacts/
+存档-*.csv
+存档-*.xlsx
+TODAY_ACCOUNTS.*
+APP_LOGIN_ACCOUNTS.txt
+login_creds.jsonl
+real_email_result.json
+meta_account_result.json
+*.jsonl
+account_state.json
+account_status.json
+
+# ══════════════════════════════════════════════════
+#  运行产物（profile / 抓包 / 探测结果）
+# ══════════════════════════════════════════════════
+**/profiles/
+**/*_profile/
+**/*_probe/
+**/chrome-profile/
+**/chrome-prof*/
+*.har
+*.pma
+web/*.json
+web/*.png
+web/*.jpg
+web/*.txt
+web/*.xml
+web/*.ico
+web/*.pkl
+web/*.db
+web/*.csv
+har/
+webjs/
+webjs_av/
+webjs_av2/
+webjs_av3/
+web/_js_cache/
+web/js/
+
+# ══════════════════════════════════════════════════
+#  历史实验归档
+# ══════════════════════════════════════════════════
+tools/_archive/
+tools/cleanup_tools.py
+tools/diag_mailtd_api.py
+
+# ══════════════════════════════════════════════════
+#  Python
+# ══════════════════════════════════════════════════
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ══════════════════════════════════════════════════
+#  日志与临时文件
+# ══════════════════════════════════════════════════
+*.log
+*.tmp
+*.bak
+*.old
+ui-now.xml
+*.pid
+STOP
+
+# ══════════════════════════════════════════════════
+#  系统与编辑器
+# ══════════════════════════════════════════════════
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
