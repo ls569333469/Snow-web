@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muse Web 注册系统 · 项目架构文档</title>
+<style>
+:root{
+  --bg:#0f172a; --panel:#111c33; --panel2:#0b1626; --border:#20304d;
+  --text:#e6edf7; --muted:#8fa3bf; --accent:#4da3ff; --accent2:#39d98a;
+  --warn:#ffb020; --danger:#ff5c5c; --code-bg:#0a1220;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+  font-size:15px;line-height:1.75;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:40px 28px 80px}
+header.top{
+  border-bottom:2px solid var(--border);padding-bottom:20px;margin-bottom:32px;
+}
+header.top h1{margin:0 0 8px;font-size:30px;letter-spacing:.3px}
+header.top .meta{color:var(--muted);font-size:13px}
+h1,h2,h3,h4{line-height:1.35;margin:34px 0 14px;font-weight:650}
+h1{font-size:28px}
+h2{
+  font-size:22px;border-left:4px solid var(--accent);padding-left:12px;
+  margin-top:44px;color:#cfe3ff;
+}
+h3{font-size:17px;color:#bcd6f5;margin-top:28px}
+h4{font-size:15px;color:var(--muted)}
+p{margin:12px 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+hr{border:0;border-top:1px solid var(--border);margin:32px 0}
+code{
+  background:var(--code-bg);padding:2px 6px;border-radius:4px;
+  font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+  font-size:13px;color:#8fe3c0;border:1px solid #1b2b45;
+}
+pre{
+  background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
+  padding:16px 18px;overflow-x:auto;margin:16px 0;
+}
+pre code{background:none;border:0;padding:0;color:#c9d8ee;font-size:12.5px;line-height:1.6}
+table{
+  width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;
+  background:var(--panel);border-radius:8px;overflow:hidden;
+}
+th,td{border:1px solid var(--border);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:var(--panel2);color:#bcd6f5;font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+ul,ol{margin:12px 0;padding-left:26px}
+li{margin:6px 0}
+blockquote{
+  margin:16px 0;padding:12px 16px;border-left:4px solid var(--warn);
+  background:rgba(255,176,32,.07);color:#f0d9a8;border-radius:0 6px 6px 0;
+}
+strong{color:#fff;font-weight:650}
+.check{color:var(--accent2)}
+.toc{
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:18px 22px;margin:28px 0 36px;
+}
+.toc h3{margin:0 0 12px;font-size:15px;color:var(--accent)}
+.toc ol{margin:0;padding-left:22px}
+.toc li{margin:5px 0;font-size:14px}
+.badge{
+  display:inline-block;background:rgba(77,163,255,.14);color:var(--accent);
+  border:1px solid rgba(77,163,255,.35);border-radius:999px;
+  padding:2px 10px;font-size:12px;margin-left:8px;vertical-align:middle;
+}
+footer{
+  margin-top:60px;padding-top:20px;border-top:1px solid var(--border);
+  color:var(--muted);font-size:12.5px;text-align:center;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Muse Web 注册系统 · 项目架构文档<span class="badge">v1.2</span></h1>
+    <div class="meta">代码目录 D:\Axiangmu\muse网页端\web &amp;nbsp;|&amp;nbsp; 更新 2026-12-06</div>
+  </header>
+  <div class="toc"><h3>目录</h3><ol><li>一、项目目标</li><li>二、系统架构</li><li>三、核心流程</li><li>四、核心策略（源自 S2 实测，务必遵守）</li><li>五、数据模型</li><li>六、外部依赖</li><li>七、已知约束</li><li>八、运维手册</li><li>九、迭代路线</li><li>十、变更记录</li></ol></div>
+  <table><tr><th>项</th><th>内容</th></tr><tr><td>版本</td><td>v1.2</td></tr><tr><td>日期</td><td>2026-12-06</td></tr><tr><td>代码目录</td><td><code>D:\Axiangmu\muse网页端\web</code></td></tr><tr><td>运行环境</td><td>Python 3.13</td></tr><tr><td>状态</td><td>单号流程稳定；瓶颈为服务端 registrationBlocked（403 静默拒绝）</td></tr></table>
+<hr>
+<h2>一、项目目标</h2>
+<p><strong>在 Web 通道批量创建 Muse 账号，并完整保存账号数据与登录凭证。</strong></p>
+<h3>验收标准</h3>
+<ul><li>今日 20:00 之后注册成功 <strong>100 个</strong>账号</li>
+<li>每个账号必须同时具备：注册记录 + <code>hatch_sess</code> 登录凭证</li>
+</ul><hr>
+<h2>二、系统架构</h2>
+<h3>2.1 分层视图</h3>
+<pre><code>
+┌─────────────────────────────────────────────────────────┐
+│  调度层    run.py                                        │
+│  批量跑量：域名轮换 / 国家轮换 / 节流 / 退避 / 落盘        │
+└────────────────────────┬────────────────────────────────┘
+                         │ 调用 attempt_once()
+┌────────────────────────▼────────────────────────────────┐
+│  业务层    region_batch_v2_td.py                         │
+│  单号注册：6 步流程编排 + TOS 版本重试 + Cookie 抓取       │
+└───────┬──────────────────────────────────┬──────────────┘
+        │                                  │
+┌───────▼──────────────┐        ┌──────────▼──────────────┐
+│ 通道层                │        │ 邮箱层                   │
+│ region_batch_har.py   │        │ mailtd_adapter.py        │
+│ HarFlow：浏览器会话    │        │ 建箱 / 收信 / 等码 / 持久化 │
+│ 代理注入 / 请求录制    │        └──────────┬──────────────┘
+└───────┬──────────────┘                   │
+        │                                  │
+┌───────▼──────────────┐        ┌──────────▼──────────────┐
+│ 基础层                │        │ 外部服务                 │
+│ run_full.py（请求头）  │        │ mail.td API              │
+│ envload.py（配置）     │        │ Shifter 代理池           │
+└──────────────────────┘        └─────────────────────────┘
+</code></pre>
+<h3>2.2 模块清单（v1.2：8 个文件）</h3>
+<table><tr><th>模块</th><th>职责</th><th>对外接口</th></tr><tr><td><code>run.py</code></td><td><strong>全部业务逻辑</strong>：编排循环、单号 6 步注册、TOS 处理、代理选择、Cookie 抓取、落盘</td><td>CLI</td></tr><tr><td><code>region_batch_har.py</code></td><td>浏览器上下文 <code>HarFlow</code>、Shifter 代理生成、请求录制、HAR 输出</td><td><code>HarFlow</code>、<code>proxy_for()</code>、<code>pw_proxy()</code>、<code>new_sid()</code>、<code>ip_via()</code></td></tr><tr><td><code>mailtd_adapter.py</code></td><td>mail.td 全部交互（限流/错误码/取码）+ 邮箱账号持久化</td><td><code>make_mailtd()</code> → <code>MailTdAdapter</code></td></tr><tr><td><code>run_full.py</code></td><td>请求头常量、API 基址</td><td><code>HDRS</code>、<code>BASE</code></td></tr><tr><td><code>envload.py</code></td><td><code>.env</code> 加载</td><td><code>load()</code>、<code>get()</code></td></tr><tr><td><code>verify.py</code></td><td>状态核对与统计</td><td>CLI</td></tr><tr><td><code>export.py</code></td><td>导出 Excel / CSV</td><td>CLI</td></tr><tr><td><code>webhook_receiver.py</code></td><td>接收 mail.td 推送、HMAC 校验</td><td>HTTP :8080</td></tr></table>
+<blockquote>v1.1 的 <code>region_batch_v2_td.py</code>（<code>attempt_once</code>）已删除：其逻辑与 <code>run.py</code> 重复，属死代码。</blockquote>
+<h3>2.3 关键设计决策</h3>
+<table><tr><th>决策</th><th>选择</th><th>理由</th></tr><tr><td>浏览器内核</td><td><strong>真实 Chrome（Playwright）</strong></td><td>目标站要求完整 <code>Sec-Ch-Ua</code> / <code>Sec-Fetch-*</code> 头，纯 HTTP 直连会 <code>restart_403</code></td></tr><tr><td>邮箱服务</td><td><strong>mail.td</strong></td><td>邮箱长期有效，支持自定义域名接入</td></tr><tr><td>验证码获取</td><td><strong>轮询 + Webhook 双通道</strong></td><td>轮询兜底可靠；webhook 更快但依赖公网地址</td></tr><tr><td>代理</td><td><strong>Shifter，每号新 sid</strong></td><td>每次生成全新出口 IP，天然轮换</td></tr><tr><td>凭证落盘时机</td><td><strong>注册成功当场抓</strong></td><td>事后补抓依赖邮箱存活</td></tr></table>
+<hr>
+<h2>三、核心流程</h2>
+<h3>3.1 单号注册时序</h3>
+<pre><code>
+run.py                attempt_once          HarFlow        mail.td          Muse
+  │                        │                   │              │              │
+  ├─ 选域名/国家 ──────────►│                   │              │              │
+  │                        ├─ 建邮箱 ──────────────────────► │              │
+  │                        ├─ new_context ────►│              │              │
+  │                        ├─ consent/status ─────────────────────────────────►│
+  │                        │                   │              │   ← datr     │
+  │                        ├─ restart ────────────────────────────────────────►│
+  │                        │                   │              │ ← csrf/device│
+  │                        ├─ send-otp ───────────────────────────────────────►│
+  │                        │                   │              │ ← 邮件        │
+  │                        ├─ wait_code ─────────────────────►│              │
+  │                        │                   │  ← 验证码     │              │
+  │                        ├─ confirm-otp ────────────────────────────────────►│
+  │                        │                   │              │ ← tos 版本    │
+  │                        ├─ register-completion ────────────────────────────►│
+  │                        │                   │              │ ← 200 + acct │
+  │                        ├─ 抓 Cookie ──────►│              │              │
+  │    ◄── row（含结果，cookie 已落盘）        │              │              │
+  ├─ 写 region_v2.jsonl    │                   │              │              │
+  ├─ sleep(gap)            │                   │              │              │
+</code></pre>
+<h3>3.2 六步 API 规格</h3>
+<table><tr><th>#</th><th>接口</th><th>方法</th><th>关键入参</th><th>成功响应要点</th></tr><tr><td>1</td><td><code>/api/consent/status</code></td><td>GET</td><td>—</td><td>下发 <code>datr</code></td></tr><tr><td>2</td><td><code>/api/auth/native/restart</code></td><td>POST</td><td><code>{}</code></td><td>下发 csrf/device 系列 Cookie，返回 <code>tos.content_version</code></td></tr><tr><td>3</td><td><code>/api/auth/native/send-otp</code></td><td>POST</td><td><code>contact_point</code>, <code>region</code></td><td><code>201 otp_sent</code></td></tr><tr><td>4</td><td>mail.td <code>/api/accounts/{id}/messages</code></td><td>GET</td><td>—</td><td>邮件正文含 6 位码</td></tr><tr><td>5</td><td><code>/api/auth/native/confirm-otp</code></td><td>POST</td><td><code>otp_code</code>, <code>remember_device</code>, <code>supports_muse_link_transparency</code>, <code>security_key_related_origins</code></td><td><code>200 completion_required</code> + <code>tos.content_version</code></td></tr><tr><td>6</td><td><code>/api/auth/native/register-completion</code></td><td>POST</td><td><code>date_of_birth</code>, <code>first_name</code>, <code>last_name</code>, <code>tos_content_version</code>, <code>remember_device</code></td><td><code>200</code> + <code>auth_meta_session.frl_account_id</code></td></tr></table>
+<p><strong>必需请求头</strong>（<code>run_full.py::HDRS</code>）： <code>User-Agent</code>、<code>Sec-Ch-Ua</code>、<code>Sec-Ch-Ua-Mobile</code>、<code>Sec-Ch-Ua-Platform</code>、<code>Sec-Fetch-Site/Mode/Dest</code>、<code>Origin</code>、<code>Referer</code>、<code>X-Hatch-CSRF-Token</code>、<code>X-Hatch-Waterfall-Id</code></p>
+<p><strong>可用地区</strong>：US / CA / BR / MX / AR</p>
+<hr>
+<h3>3.3 mail.td 限频与错误码处理（已落实到代码）</h3>
+<blockquote>依据官方文档 &lt;https://mail.td/api&gt;，全部实现在 <code>mailtd_adapter.py</code> 的 <code>_request()</code> / <code>_throttle()</code>。</blockquote>
+<h4>限频规则</h4>
+<table><tr><th>接口类型</th><th>官方限制</th><th>代码采用值</th><th>实现位置</th></tr><tr><td><strong>建箱</strong> <code>POST /api/accounts</code></td><td>1 请求/秒</td><td><strong>1.10 秒/次</strong></td><td><code>MIN_INTERVAL_CREATE</code></td></tr><tr><td>其他所有路由</td><td>10 请求/秒</td><td><strong>0.12 秒/次</strong>（约 8/秒）</td><td><code>MIN_INTERVAL_OTHER</code></td></tr></table>
+<p>所有请求必须经过 <code>_request()</code>，由 <code>_throttle()</code> 统一节流，<strong>不允许任何调用点直接发 <code>requests</code></strong>。</p>
+<h4>错误码处理策略</h4>
+<table><tr><th>状态</th><th>含义</th><th>代码行为</th></tr><tr><td>200/201/204</td><td>成功</td><td>正常返回响应</td></tr><tr><td>400</td><td>参数错误</td><td>抛 <code>MailTdError(400)</code></td></tr><tr><td>401</td><td>token 无效/被吊销</td><td>抛 <code>MailTdError(401)</code>，提示检查 <code>.env</code></td></tr><tr><td>403</td><td>套餐/归属/PoW 拒绝</td><td>抛 <code>MailTdError(403)</code></td></tr><tr><td>404</td><td>资源不存在</td><td>返回 <code>None</code>，调用方当作「无数据」</td></tr><tr><td>409</td><td>地址或资源冲突</td><td>抛 <code>MailTdError(409)</code></td></tr><tr><td>410</td><td>邮件过期</td><td>返回 <code>None</code></td></tr><tr><td><strong>429</strong></td><td>限频</td><td><strong>读 <code>Retry-After</code> 退避；无该头则 1.5×2^i，最长 12 秒，最多重试 4 次</strong></td></tr><tr><td><strong>503</strong></td><td>依赖抖动</td><td>同 429 退避策略</td></tr></table>
+<h4>关键实现细节</h4>
+<table><tr><th>细节</th><th>说明</th></tr><tr><td>节流台账</td><td><code>self._last_call = {&#x27;create&#x27;: ts, &#x27;other&#x27;: ts}</code>，按类型分别计时</td></tr><tr><td>重试上限</td><td><code>MAX_RETRY = 4</code></td></tr><tr><td>退避上限</td><td>单次最长 12 秒，避免卡死</td></tr><tr><td>404/410 不重试</td><td>这类是确定性结果，重试无意义</td></tr><tr><td>轮询间隔</td><td><code>wait_code</code> 每 2.5 秒一次（约 0.4/秒，远低于 10/秒上限）</td></tr></table>
+<h4>实测验证</h4>
+<pre><code>
+建箱限流：连续建 2 个，间隔 1.84 秒（要求 ≥1.1 秒）✓
+列表取码：14 封邮件，提取到 644014 ✓
+404 处理：不存在的邮箱 → 返回空列表，不抛异常 ✓
+</code></pre>
+<hr>
+<h2>四、核心策略（源自 S2 实测，务必遵守）</h2>
+<blockquote>来源：<code>21-web端-S2结果.md</code>（2026-12-05，5 国 × 5 个，96% 成功率）</blockquote>
+<h3>4.1 号间隔与 429 冷却（容量模型）</h3>
+<blockquote>来源：<code>07-web端-限流说明.md</code> 容量模型 + 实测校准</blockquote>
+<table><tr><th>参数</th><th>文档要求</th><th>v1.1 实际（错）</th><th>v1.2 代码值</th></tr><tr><td>号间隔</td><td>≥ 60–120 秒</td><td><strong>8 秒（差 10 倍）</strong></td><td><code>--gap 60 --gap-max 120</code> 随机</td></tr><tr><td>429 冷却</td><td>300 秒 + 换 IP</td><td><strong>30 秒（差 10 倍）</strong></td><td><code>--cool429 300</code></td></tr><tr><td>每 IP 建号</td><td>3–5 个</td><td><strong>1.01 个（达标）</strong></td><td>每号新 sid，固定 1 号</td></tr></table>
+<p><strong>实测号间隔</strong>（278 个样本）：中位数 <strong>33 秒</strong>，90% 的尝试低于 60 秒 —— 这就是撞限流的直接原因。</p>
+<h3>4.2 TOS 版本是「地区 / 实验组」标识</h3>
+<table><tr><th>confirm-otp 返回版本</th><th>适用地区</th><th>实测成功率</th></tr><tr><td><code>ntm_create_account:default_v1_meta_account_v3+docs_v2</code></td><td>美洲 US/CA/MX/AR</td><td><strong>77%</strong></td></tr><tr><td><code>ntm_create_account:muse_ntm_v1_uk+docs_v2</code></td><td>亚太 / 其他</td><td>高</td></tr><tr><td><code>ntm_create_account:muse_ntm_v1_eu+docs_v2</code></td><td>欧洲 DE 等</td><td>高</td></tr><tr><td><strong><code>ntm_create_account:tx_il_v2_meta_account_v3+docs_v2</code></strong></td><td><strong>实验组（BR 常见）</strong></td><td><strong>0%</strong></td></tr></table>
+<p><strong>三条铁律</strong>：</p>
+<ul><li>TOS 版本<strong>必须原样回传</strong> confirm-otp 返回的 <code>ntm_*</code> 值</li>
+<li>**绝不能用 restart 返回的 <code>ntp_welcome:*</code>** —— 格式不对，直接 <code>400 invalidRequest</code></li>
+<li><strong>一旦 confirm 返回 <code>tx_il_v2</code>，立刻放弃本轮</strong>（实测 0/5），换 IP + 换邮箱重来</li>
+</ul><h3>4.2.1 confirm-otp 的 <code>registration_state</code> 必须检查</h3>
+<blockquote>v1.2 新增。这是 <code>400 invalidRequest</code> 的真实原因之一。</blockquote>
+<table><tr><th><code>registration_state</code></th><th>含义</th><th>正确处理</th></tr><tr><td><code>completion_required</code></td><td>新账号，待补资料</td><td>✅ 才能调 <code>register-completion</code></td></tr><tr><td><code>account_selection_required</code></td><td><strong>该邮箱已有账号</strong>（历史残留的 abra profile）</td><td>❌ 放弃该邮箱，换新的</td></tr><tr><td><code>two_factor_required</code></td><td>需要二步验证</td><td>❌ 放弃该邮箱</td></tr></table>
+<p><strong>踩坑记录</strong>：v1.1 无视该字段直接提交 register-completion，且此时响应里没有 <code>tos</code> 字段，代码回退用了 restart 的 <code>ntp_welcome</code> 版本 → 双重错误 → <code>400 invalidRequest</code>「Check the account details」。</p>
+<h3>4.3 IP 使用规则</h3>
+<table><tr><th>规则</th><th>说明</th></tr><tr><td><strong>每个 IP 只能建 1 个号</strong></td><td>A 组 sticky 实验：同一 IP 第 2 个起必 403</td></tr><tr><td><strong>一个账号 = 一个固定 IP</strong></td><td>用 <code>sid + ttl</code> 把整次注册钉在同一出口，避免 Chrome 多连接 IP 漂移</td></tr><tr><td>403 立即换 IP</td><td>不要在同一 IP 上重试</td></tr><tr><td><strong>IP 黑名单</strong></td><td><code>ip_history.jsonl</code> 记录每个 IP 结果，<code>registrationBlocked</code> 的下次跳过</td></tr></table>
+<p><strong>Shifter 官方参数</strong>（&lt;https://shifter.io/llms.txt&gt;）：</p>
+<pre><code>
+customer-USER-country-us-sid-&lt;id&gt;-ttl-&lt;seconds&gt;:PWD@p.shifter.io:443
+省略 sid =&gt; 每次连接轮换 IP
+带 sid + ttl =&gt; 同一 IP 固定 ttl 秒（ttl 只在有 sid 时生效）
+参数顺序无关
+</code></pre>
+<h3>4.4 已落地检查表</h3>
+<blockquote>对照 v1.2 实际代码 <code>run.py</code></blockquote>
+<table><tr><th>策略</th><th>代码位置</th><th>状态</th></tr><tr><td><strong>每账号新申请 1 个邮箱</strong>（不复用）</td><td>主循环 <code>mail.create(domain=dom)</code></td><td>✓</td></tr><tr><td><strong>一个账号固定 1 个出口 IP</strong>（sid+ttl）</td><td><code>pick_route()</code> → <code>pw_proxy()</code> → <code>new_context(proxy=)</code></td><td>✓</td></tr><tr><td><strong>号间隔 60~120 秒随机</strong></td><td><code>random.randint(args.gap, args.gap_max)</code></td><td>✓</td></tr><tr><td><strong>三方对齐（locale）</strong></td><td><code>new_context(locale=prof[&#x27;locale&#x27;])</code></td><td>✓</td></tr><tr><td><strong>三方对齐（时区）</strong></td><td><code>new_context(timezone_id=prof[&#x27;tz&#x27;])</code></td><td>✓</td></tr><tr><td><strong>三方对齐（Accept-Language）</strong></td><td><code>HarFlow.lang</code> → <code>_hdr()</code> 注入</td><td>✓</td></tr><tr><td><strong>归因头捕获</strong></td><td><code>flow.check_id</code> / <code>flow.vercel_id</code></td><td>✓</td></tr><tr><td><strong>429 冷却 300 秒</strong></td><td><code>time.sleep(args.cool429)</code></td><td>✓</td></tr><tr><td><code>tx_il_v2</code> 立即放弃</td><td><code>register_once()</code> 中 <code>if &#x27;tx_il_v2&#x27; in tos</code></td><td>✓</td></tr><tr><td><strong><code>registration_state</code> 检查</strong></td><td><code>if state != &#x27;completion_required&#x27;: return</code></td><td>✓</td></tr><tr><td><strong>禁止用 restart 的 TOS</strong></td><td>只用 <code>tos_confirm</code>，缺失时取地区常量</td><td>✓</td></tr><tr><td>三套 TOS 映射</td><td><code>TOS_AM</code> / <code>TOS_UK</code> / <code>TOS_EU</code></td><td>✓</td></tr><tr><td>409 按地区候选表重试</td><td><code>register_once()</code> 409 分支</td><td>✓</td></tr><tr><td>成功当场抓 cookie</td><td><code>register_once()</code> 成功分支</td><td>✓</td></tr><tr><td>IP 黑名单</td><td><code>load_ip_blacklist()</code> / <code>pick_route()</code> / <code>record_ip()</code></td><td>✓</td></tr><tr><td>~~域名限次 + 冷却~~</td><td>——</td><td>✗ 已删除（无数据支撑）</td></tr><tr><td>~~邮箱池复用~~</td><td>——</td><td>✗ 已废弃（会造成错码）</td></tr></table>
+<hr>
+<h3>4.5 机制逐条解读（白话版）</h3>
+<blockquote>下面每一条都对应 <code>run.py</code> 里的具体代码。改代码前必须先改这里。</blockquote>
+<h4>① 目标怎么算</h4>
+<table><tr><th>项</th><th>值</th><th>白话</th></tr><tr><td><code>CUT</code></td><td><code>2026-12-06T20:00:00</code></td><td>只统计这个时间之后注册成功的账号</td></tr><tr><td><code>DATA_FILES</code></td><td>5 个 jsonl</td><td>统计时把 5 个数据文件合并、按邮箱去重</td></tr><tr><td><code>target</code></td><td>默认 100</td><td>达标即自动停止</td></tr></table>
+<p><strong>为什么</strong>：早期统计只读 1 个文件导致数字出错，所以现在统一读 5 个。</p>
+<h4>② 国家怎么选</h4>
+<table><tr><th>项</th><th>值</th><th>白话</th></tr><tr><td><code>CCS</code></td><td>US / CA / BR / MX / AR</td><td>按顺序轮着用，每号换下一个国家</td></tr><tr><td><code>AMERICAS</code></td><td>同上 5 国</td><td>这 5 国用美洲版 TOS</td></tr><tr><td><code>EUROPE</code></td><td>DE/FR/ES/PL/SE/IT/GB/NL</td><td>这些国家用欧洲版 TOS</td></tr></table>
+<p><strong>为什么只用 5 个美洲国</strong>：其他国家的 IP 与 region 我实测过（24/24 匹配），但小国出现了 <code>csrfFailed</code>，且历史上美洲是主力成功区。小国用例保留在代码里可随时启用。</p>
+<h4>③ TOS 版本怎么处理（最关键）</h4>
+<pre><code>
+confirm-otp 返回什么版本，就原样回传什么版本
+</code></pre>
+<table><tr><th>情况</th><th>处理</th></tr><tr><td>confirm 返回 <code>default_v1_...</code></td><td>直接用，这是美洲正常组，成功率 77%</td></tr><tr><td>confirm 返回 <code>muse_ntm_v1_uk</code></td><td>直接用（亚太/其他）</td></tr><tr><td>confirm 返回 <code>muse_ntm_v1_eu</code></td><td>直接用（欧洲）</td></tr><tr><td><strong>confirm 返回 <code>tx_il_v2</code></strong></td><td><strong>立即中止，不提交建号，换 IP 重来</strong></td></tr><tr><td>提交后返回 <code>409 tosContentVersionMismatch</code></td><td>按「美洲/欧洲/其他」三套候选顺序逐个重试</td></tr></table>
+<p><strong>为什么</strong>：<code>tx_il_v2</code> 是实验组，实测 0/5 成功；中止不消耗邮箱，等于免费重试一次。</p>
+<h4>④ 一个邮箱能用几次</h4>
+<pre><code>
+1 次。用完立即废弃，绝不重复使用。
+</code></pre>
+<table><tr><th>项</th><th>白话</th></tr><tr><td>邮箱生命周期</td><td>建箱 → 收 1 个码 → 注册 → 无论成败都换新邮箱</td></tr><tr><td>为什么不能复用</td><td>旧邮箱里有历史 OTP 邮件（实测有 8~18 封），一旦判断&quot;哪封是新邮件&quot;失误就会提交<strong>旧码</strong> → Muse 累计 3 次错码 → <code>429 tooManyAttempts</code> 锁定</td></tr><tr><td>代价</td><td>100 个账号 = 100 个邮箱 = 100 ops（mail.td 有 10 万 ops/月，可忽略）</td></tr></table>
+<h4>⑤ 换 IP 的规则</h4>
+<table><tr><th>机制</th><th>代码</th><th>白话</th></tr><tr><td>固定 IP</td><td><code>pick_route(cc)</code> → <code>proxy_for(cc, sid, ttl)</code></td><td>生成一个随机 sid，把整次注册钉在同一个出口 IP</td></tr><tr><td>context 级代理</td><td><code>new_context(proxy=pw_proxy(proxy_url))</code></td><td>每个账号独立 context、独立代理，互不干扰</td></tr><tr><td>跳过黑名单</td><td><code>pick_route</code> 内最多抽 4 次</td><td>抽到黑名单里的 IP 就换 sid 重抽</td></tr><tr><td>IP 黑名单</td><td><code>ip_history.jsonl</code></td><td><code>registrationBlocked</code> 的 IP 记下，下次跳过</td></tr><tr><td>真实 IP 记录</td><td><code>ip_via(proxy_url)</code></td><td>记录的是<strong>该代理的真实出口</strong>，不是猜的</td></tr></table>
+<p><strong>为什么要 sid</strong>：Shifter 省略 sid 时&quot;每次连接轮换 IP&quot;，Chrome 对一个域名会开多个并发连接，会导致<strong>同一注册流程内 IP 漂移</strong>，非常可疑。带 <code>sid+ttl</code> 才能锁死一个 IP。</p>
+<p><strong>实测验证</strong>：同 sid 两次 → 同一 IP；不同 sid → 不同 IP；<code>cc=US/CA/BR/NL</code> 四个国家 → 拿到对应国家 IP（6/6 一致）。</p>
+<h4>⑥ 邮箱域名怎么调度</h4>
+<pre><code>
+按顺序轮换，不做计数、不做冷却。
+</code></pre>
+<table><tr><th>场景</th><th>行为</th></tr><tr><td>每个账号</td><td>用 <code>dom_idx % len(domains)</code> 取下个域名</td></tr><tr><td>某域名建箱失败</td><td>等 3 秒，下一个账号换下一个域名</td></tr><tr><td>是否有域名黑名单</td><td><strong>没有</strong>。实测域名不会被拉黑，&quot;拉黑&quot;表象其实是错码和限流</td></tr></table>
+<p><strong>为什么删掉了限次/冷却</strong>：v1.1 写的「每域名限 3 次、冷却 20 分钟」没有数据支撑，已删除。</p>
+<p><code>nqmo.com</code> 从默认域名列表移除的唯一理由：它被打了 67 次，历史成功率仅 2%，属于已消耗的域名。</p>
+<h4>⑦ 邮箱从哪来</h4>
+<pre><code>
+每个账号现场新建 1 个，不做池子。
+</code></pre>
+<table><tr><th>项</th><th>白话</th></tr><tr><td>建箱时机</td><td>每轮循环开头，<code>mail.create(domain=dom)</code></td></tr><tr><td>建箱限频</td><td>mail.td 官方 1 次/秒，代码取 <strong>1.10 秒/次</strong></td></tr><tr><td>建箱失败</td><td>等 3 秒，进入下一个账号</td></tr><tr><td>邮箱记录</td><td>自动写入 <code>mailtd_accounts.jsonl</code>（address / id / password），便于日后复登</td></tr></table>
+<h4>⑧ 时间节奏</h4>
+<table><tr><th>项</th><th>值</th><th>白话</th></tr><tr><td>号间隔 <code>--gap</code></td><td><strong>60 秒</strong></td><td>下限</td></tr><tr><td>号间隔 <code>--gap-max</code></td><td><strong>120 秒</strong></td><td>上限；实际取 <code>random.randint(60,120)</code></td></tr><tr><td>429 冷却 <code>--cool429</code></td><td><strong>300 秒</strong></td><td>撞 <code>tooManyAttempts</code> 后停 5 分钟（对齐服务端 <code>next_check_after_s:300</code>）</td></tr><tr><td>等验证码</td><td><code>max_wait=70</code> 秒</td><td>70 秒收不到码判定 <code>mailTimeout</code>，直接下一个账号</td></tr></table>
+<p><strong>为什么 60~120 秒</strong>：<code>07-web端-限流说明.md</code> 容量模型要求「同实例号间隔 ≥60–120s」。v1.1 实际只跑 33 秒（中位数），90% 的尝试低于 60 秒，这是撞限流的直接原因。</p>
+<p><strong>产能估算</strong>：90 秒中位间隔 → 每小时约 40 次尝试 → 按 60% 成功率 ≈ 每小时 24 个号 → 100 个约 4 小时。</p>
+<h4>⑨ 各种结果怎么处理（v1.2：一律换新邮箱，不重试）</h4>
+<table><tr><th>结果</th><th>处理</th><th>原因</th></tr><tr><td><code>mailTimeout</code>（70 秒无码）</td><td>下一个账号</td><td>邮件没到，换 IP 也没用</td></tr><tr><td><code>MAIL_FAIL</code>（建箱失败）</td><td>等 3 秒，下一个账号</td><td>邮箱层面问题</td></tr><tr><td><code>registrationBlocked</code>（403）</td><td>下一个账号 + 新 IP + 新邮箱</td><td>服务端静默拒绝，只能换身份撞概率</td></tr><tr><td><code>tx_il_abort</code>（实验组）</td><td>下一个账号 + 新 IP + 新邮箱</td><td>该组实测 0% 成功</td></tr><tr><td><code>state:account_selection_required</code></td><td>下一个账号</td><td>该邮箱已有账号残留</td></tr><tr><td><code>tooManyAttempts</code>（429）</td><td><strong>停 300 秒</strong>，然后下一个账号</td><td>错码累积锁定</td></tr><tr><td><code>tosContentVersionMismatch</code>（409）</td><td>同次内按地区候选 TOS 重试</td><td>版本轮换</td></tr><tr><td><code>confirm 503</code> / 异常</td><td>下一个账号</td><td>服务端抖动</td></tr></table>
+<p><strong>核心变化</strong>：v1.1 是「同一邮箱换 IP 重试 3 次」，v1.2 改为<strong>失败即换全新邮箱</strong>——因为复用邮箱会挑到旧码。</p>
+<h4>⑩ 数据怎么写</h4>
+<table><tr><th>时机</th><th>写到哪</th><th>内容</th></tr><tr><td>注册成功</td><td><code>region_v2.jsonl</code></td><td>完整记录（含 <code>sid</code> / <code>ip</code> / <code>acct</code> / TOS / 耗时 / HAR）</td></tr><tr><td>注册成功</td><td><code>login_creds.jsonl</code></td><td>全部 <code>.muse.ai</code> Cookie（<code>hatch_sess</code> 等），<strong>当场抓，不等事后</strong></td></tr><tr><td>每次尝试</td><td><code>ip_history.jsonl</code></td><td>IP + 国家 + 邮箱 + 结果</td></tr><tr><td>每次尝试</td><td><code>har/xxx.har</code></td><td>完整 HAR，可复盘</td></tr><tr><td>最终失败</td><td><code>region_v2.jsonl</code></td><td>最后一次尝试的记录（便于分析）</td></tr><tr><td>建箱成功</td><td><code>mailtd_accounts.jsonl</code></td><td>address / id / password（便于日后复登）</td></tr></table>
+<p><strong>为什么当场抓 cookie</strong>：事后补抓依赖邮箱存活，早期 61 个账号就是因为没当场抓，邮箱过期后永久无法补。</p>
+<hr>
+<h3>4.6 429 权威分析（基于 325 个 HAR 全量枚举）</h3>
+<blockquote>v1.2 新增。<strong>429 的真实原因不是&quot;速度太快&quot;。</strong></blockquote>
+<h4>全部错误分布</h4>
+<table><tr><th>次数</th><th>状态</th><th>type</th><th>detail</th><th>接口</th></tr><tr><td><strong>130</strong></td><td>403</td><td><code>registrationBlocked</code></td><td>Something went wrong. Please try again later.</td><td>register-completion</td></tr><tr><td>44</td><td>409</td><td><code>tosContentVersionMismatch</code></td><td>Our terms were updated</td><td>register-completion</td></tr><tr><td><strong>7</strong></td><td><strong>429</strong></td><td><strong><code>tooManyAttempts</code></strong></td><td><strong>Too many incorrect codes. Try again later.</strong></td><td><strong>confirm-otp</strong></td></tr><tr><td>6</td><td>400</td><td><code>invalidRequest</code></td><td>Check the account details</td><td>register-completion</td></tr><tr><td>3</td><td>403</td><td><code>csrfFailed</code></td><td>Refresh the page and try again</td><td>—</td></tr><tr><td>1</td><td>503</td><td>非JSON</td><td>AsyncSocketException</td><td>—</td></tr></table>
+<h4>429 结论</h4>
+<pre><code>
+{&quot;type&quot;:&quot;tooManyAttempts&quot;,&quot;title&quot;:&quot;Too Many Attempts&quot;,
+ &quot;detail&quot;:&quot;Too many incorrect codes. Try again later.&quot;,&quot;status&quot;:429}
+</code></pre>
+<p><strong>含义：验证码错误次数过多。不是频率限制。</strong></p>
+<p><strong>只有一个触发条件</strong>：同一邮箱连续提交错误 OTP 达到阈值（推测 3 次）→ 该会话锁定。</p>
+<p><strong>没有第二种 429 原因</strong> —— 全量枚举 325 个 HAR，429 只出现 7 次，全部是这个原因，全部在 <code>confirm-otp</code>。</p>
+<h4>错码是怎么产生的（根因）</h4>
+<p>实测 4 个 429/invalidRequest 案例，其中 <strong>3 个提交的是旧码</strong>：</p>
+<table><tr><th>时间</th><th>邮箱</th><th>提交的码</th><th>邮箱里最新码</th><th>判定</th></tr><tr><td>22:10</td><td><code>0qkwu53gtcgu@end.tw</code>（18 封历史邮件）</td><td><code>644014</code></td><td><code>412410</code></td><td>旧码</td></tr><tr><td>22:14</td><td><code>0r1ucp9rxpap@uuf.me</code>（8 封）</td><td><code>941730</code></td><td><code>579703</code></td><td>10 分钟前的旧码</td></tr><tr><td>22:16</td><td><code>0qkwu53gtcgu@end.tw</code></td><td><code>790401</code></td><td><code>412410</code></td><td>第 2 新的码</td></tr></table>
+<p><strong>原因：复用了邮箱池里的旧邮箱，里面已有 8~18 封历史 OTP 邮件，一旦&quot;哪封是新邮件&quot;判断失误就会提交旧码。</strong></p>
+<h4>解决方案（v1.2 已实施）</h4>
+<p><strong>每个账号新申请一个邮箱，用完废弃，绝不复用。</strong></p>
+<pre><code>
+新邮箱邮件数 = 0
+→ 快照必然为空
+→ 收到的第一封必然是本轮的码
+→ 不可能挑错
+</code></pre>
+<h4>附：其他错误的处置建议</h4>
+<table><tr><th>错误</th><th>能否规避</th><th>处置</th></tr><tr><td><code>registrationBlocked</code>（130 次，76%）</td><td><strong>不能</strong>，服务端静默拒绝</td><td>只能换 IP + 控频撞概率</td></tr><tr><td><code>tosContentVersionMismatch</code>（44 次）</td><td>能</td><td>用 confirm 返回值；409 按候选表重试</td></tr><tr><td><code>tooManyAttempts</code>（7 次）</td><td>能</td><td>每号新邮箱（已实施）</td></tr><tr><td><code>invalidRequest</code>（6 次）</td><td>能</td><td>检查 <code>registration_state</code> + 不用 restart 的 TOS（已实施）</td></tr><tr><td><code>csrfFailed</code>（3 次）</td><td>能</td><td>从 Cookie 实时取 CSRF</td></tr></table>
+<hr>
+<h3>4.7 <code>registrationBlocked</code> 释义与历史定论（29 份文档全量检索）</h3>
+<h4>中文释义</h4>
+<p>Muse 原始响应：</p>
+<pre><code>
+{&quot;type&quot;:&quot;registrationBlocked&quot;,&quot;title&quot;:&quot;...&quot;,&quot;detail&quot;:&quot;Something went wrong. Please try again later.&quot;,&quot;status&quot;:403}
+</code></pre>
+<p><strong>中文：「注册被拦截」/「注册被封堵」</strong></p>
+<table><tr><th>字段</th><th>原文</th><th>中文</th></tr><tr><td><code>type</code></td><td><code>registrationBlocked</code></td><td>注册被拦截</td></tr><tr><td><code>detail</code></td><td>Something went wrong. Please try again later.</td><td>出了点问题，请稍后再试</td></tr><tr><td><code>status</code></td><td>403</td><td>禁止</td></tr></table>
+<p><strong>真实含义</strong>（4 份文档口径一致）：</p>
+<table><tr><th>文档</th><th>原文</th></tr><tr><td><code>13:163</code></td><td>该出口 IP 已被标记 → 换 IP 重试（实测换 IP 后 96% 过）</td></tr><tr><td><code>14:182</code></td><td>建号被拒（该 IP 被标记）→ 换 IP 重试</td></tr><tr><td><code>19:3</code></td><td>出口 IP 被 Meta 标记 / 与 region 不匹配，<strong>不是协议问题</strong></td></tr><tr><td><code>20:16</code></td><td>同一出口 IP 只能成功建 1 个号，第 2 个起就被拦；<strong>按 IP 的建号配额/信誉</strong></td></tr></table>
+<p><strong>决定性证据</strong>（文档 <code>20</code> A 组实验，固定 IP <code>23.241.2.62</code>）：</p>
+<pre><code>
+#1  confirm 200 → register 200  ✅ 建号成功（frl_account_id 1428223167051048）
+#2  confirm 200 → register 403  ❌ registrationBlocked
+#3  confirm 200 → register 403  ❌
+#4  confirm 200 → register 403  ❌
+</code></pre>
+<p><strong>验证码全部通过，只有建号被拒 → 判定维度是 IP 配额，不是验证码或协议。</strong></p>
+<h4>历史上已被明确排除的假设（不要再走弯路）</h4>
+<table><tr><th>假设</th><th>实验</th><th>结论</th><th>出处</th></tr><tr><td>字段缺漏</td><td>完全照抄前端 body</td><td>仍 403 ⇒ <strong>字段无关</strong></td><td><code>19:41</code></td></tr><tr><td>缺前端埋点</td><td>真浏览器 UI 路径（自发埋点）</td><td>也 403 ⇒ <strong>埋点无关</strong></td><td><code>19:42</code></td></tr><tr><td>TLS 指纹</td><td>用真 Chrome 上下文</td><td>仍 403 ⇒ <strong>指纹不是主因</strong></td><td><code>19:43</code></td></tr><tr><td><strong>邮箱域名</strong></td><td>指定历史成功域 <code>20220108.xyz</code> / 随机域</td><td>JP 出口全 403 ⇒ <strong>域名不是主因</strong></td><td><code>19:44</code></td></tr><tr><td>入口标记</td><td><code>login_home</code>（与浏览器一致）</td><td>非主因</td><td><code>19:45</code></td></tr><tr><td>生日/姓名格式</td><td>与真实 UI 相同</td><td>非主因</td><td><code>19:46</code></td></tr></table>
+<h4>历史标准重试策略（v1.2 曾误改为单次，需恢复）</h4>
+<table><tr><th>文档</th><th>原文</th></tr><tr><td><code>16:112</code></td><td><strong>同一账号最多 3 次；每次换国家内轮换 IP；全部失败才记失败</strong></td></tr><tr><td><code>21:3</code></td><td>5 国 × 5 个，<strong>每账号最多 3 次「失败即换 IP 重走」</strong></td></tr><tr><td><code>21:78</code></td><td><strong>每号默认 3 次重试，失败即换 IP</strong></td></tr><tr><td><code>21:80</code></td><td><strong>403 直接换 IP（不要重试同 IP）</strong></td></tr><tr><td><code>20:49</code></td><td>遇 403 → 直接换 IP 重试（不要原地重试）</td></tr><tr><td><code>13:210</code></td><td>S2 换 IP 重试 → <strong>63% → 96%</strong>（平均 1.6 IP/号）</td></tr><tr><td><code>14:136</code></td><td>重试 R 次：2 次≈86%，<strong>3 次≈95%</strong>（实测 96%）</td></tr></table>
+<p><strong>重试公式</strong>：<code>成功率 ≈ 1 - (1 - 0.63)^R</code>，<code>每号 IP 消耗 ≈ 1.6</code></p>
+<h4>两种「刹车」要区分（文档 07）</h4>
+<table><tr><th>类型</th><th>含义</th><th>对策</th></tr><tr><td><code>ATTEMPT_BLOCK</code></td><td>同一动作在这条线索上试太多次</td><td>换流程（重开 flow），<strong>别原地重试</strong></td></tr><tr><td><code>PLATFORM_BUDGET</code></td><td>平台层面的总量预算</td><td>降总量 / 等窗口 / 换出口，<strong>重试无效</strong></td></tr></table>
+<h4>历史教训（文档 18 头部，与本次高度相似）</h4>
+<blockquote>⚠️ 结论已被推翻。所谓「出口池被限流」是<strong>假象</strong>。真因是 v2 脚本检测信号的位置错了，<strong>脚本一次都没提交过</strong>，表现为「全部 noRelease」。修正后同一时段、同一出口池连跑 25 个：<strong>24/25 = 96%</strong>。</blockquote>
+<blockquote></blockquote>
+<blockquote><strong>教训：把「结果」当「预判」用，会得出完全错误的产能结论。</strong></blockquote>
+<hr>
+<h3>4.8 本轮实测：三方对齐修复的效果（v1.2）</h3>
+<h4>问题定位</h4>
+<p>文档 <code>10-web端-自动注册修复对照.md</code> 卡点 2：</p>
+<blockquote><code>region</code> 是前端从 <code>new Intl.Locale(navigator.language).region</code> 推出来的（<strong>已实证</strong>），但服务端同时看 IP 归属 —— <strong>二者不一致就 403</strong>。</blockquote>
+<blockquote></blockquote>
+<blockquote>解法：<strong>三方对齐</strong> —— 出口 IP 国家 = <code>Accept-Language</code> 主语言国 = 时区。</blockquote>
+<h4>修复前代码缺陷</h4>
+<pre><code>
+# run.py 修复前（行 183）
+ctx = mail.browser.new_context(locale=&#x27;en-US&#x27;, viewport={...}, proxy=...)
+#                                ^^^^^^^^^^^^ 写死 en-US，与 cc 国家无关
+#                                timezone_id 未设置 → 跟随系统（Asia/Shanghai）
+#                                HDRS 里没有 Accept-Language
+</code></pre>
+<p><strong>结果：<code>navigator.language = en-US</code> → <code>Intl.region = US</code>，但我们 <code>send-otp</code> 传 <code>region = BR</code>。</strong></p>
+<p>四个信号互相矛盾：<code>IP=BR</code> / <code>language=en-US</code> / <code>timezone=Asia/Shanghai</code> / <code>region=BR</code></p>
+<h4>修复后代码</h4>
+<pre><code>
+# run.py 新增配置表
+CC_PROFILE = {
+    &#x27;US&#x27;: {&#x27;locale&#x27;: &#x27;en-US&#x27;, &#x27;tz&#x27;: &#x27;America/New_York&#x27;,           &#x27;lang&#x27;: &#x27;en-US,en;q=0.9&#x27;},
+    &#x27;CA&#x27;: {&#x27;locale&#x27;: &#x27;en-CA&#x27;, &#x27;tz&#x27;: &#x27;America/Toronto&#x27;,            &#x27;lang&#x27;: &#x27;en-CA,en;q=0.9&#x27;},
+    &#x27;BR&#x27;: {&#x27;locale&#x27;: &#x27;pt-BR&#x27;, &#x27;tz&#x27;: &#x27;America/Sao_Paulo&#x27;,          &#x27;lang&#x27;: &#x27;pt-BR,pt;q=0.9,en;q=0.8&#x27;},
+    &#x27;MX&#x27;: {&#x27;locale&#x27;: &#x27;es-MX&#x27;, &#x27;tz&#x27;: &#x27;America/Mexico_City&#x27;,        &#x27;lang&#x27;: &#x27;es-MX,es;q=0.9,en;q=0.8&#x27;},
+    &#x27;AR&#x27;: {&#x27;locale&#x27;: &#x27;es-AR&#x27;, &#x27;tz&#x27;: &#x27;America/Argentina/Buenos_Aires&#x27;, &#x27;lang&#x27;: &#x27;es-AR,es;q=0.9,en;q=0.8&#x27;},
+}
+
+# run.py 行 183-186：locale + timezone 跟随国家
+prof = CC_PROFILE.get(region, DEFAULT_PROFILE)
+ctx = mail.browser.new_context(locale=prof[&#x27;locale&#x27;], timezone_id=prof[&#x27;tz&#x27;],
+                               viewport={&#x27;width&#x27;: 1366, &#x27;height&#x27;: 900},
+                               proxy=pw_proxy(proxy_url))
+flow.lang = prof[&#x27;lang&#x27;]          # Accept-Language 跟随国家
+
+# region_batch_har.py _hdr()：动态注入 Accept-Language
+if getattr(self, &#x27;lang&#x27;, None):
+    h[&#x27;Accept-Language&#x27;] = self.lang
+</code></pre>
+<h4>修复后浏览器内实测（四国全对齐）</h4>
+<table><tr><th>国家</th><th>locale</th><th>时区</th><th>出口 IP</th><th><code>navigator.language</code></th><th><code>Intl.region</code></th></tr><tr><td>US</td><td>en-US</td><td>America/New_York</td><td>76.38.212.71</td><td>en-US</td><td><strong>US</strong></td></tr><tr><td>BR</td><td>pt-BR</td><td>America/Sao_Paulo</td><td>177.207.252.223</td><td>pt-BR</td><td><strong>BR</strong></td></tr><tr><td>MX</td><td>es-MX</td><td>America/Mexico_City</td><td>189.158.99.19</td><td>es-MX</td><td><strong>MX</strong></td></tr><tr><td>AR</td><td>es-AR</td><td>America/Argentina/Buenos_Aires</td><td>186.158.30.202</td><td>es-AR</td><td><strong>AR</strong></td></tr></table>
+<h4>修复前后成功率对比（实测）</h4>
+<table><tr><th>阶段</th><th>尝试</th><th>成功</th><th>成功率</th></tr><tr><td>20:00 之后（旧代码，三方不一致）</td><td>92</td><td>7</td><td><strong>7%</strong></td></tr><tr><td>22:37 那轮（旧代码，刚验证）</td><td>2</td><td>0</td><td><strong>0%</strong>（两次都 403）</td></tr><tr><td><strong>三方对齐后（22:52 起）</strong></td><td><strong>5</strong></td><td><strong>2</strong></td><td><strong>40%</strong></td></tr></table>
+<p><strong>逐条记录：</strong></p>
+<pre><code>
+22:52:14  US  en-US  ip=139.177.33.233   → ✅ OK
+22:53:50  CA  en-CA  ip=99.248.23.159    → ❌ registrationBlocked
+22:55:17  BR  pt-BR  ip=189.36.134.26    → ✅ OK
+22:56:49  MX  es-MX  ip=201.152.87.189   → ❌ registrationBlocked
+22:58:18  AR  es-AR  ip=186.158.30.202   → ❌ registrationBlocked
+</code></pre>
+<p><strong>关键变化</strong>：US 和 BR 从 403 变成 OK。<strong>巴西尤其关键</strong>——修复前 <code>region=BR</code> 配 <code>language=en-US</code> 是最严重的错配。</p>
+<h4>归因头记录（新增）</h4>
+<p>文档 <code>10</code> 卡点 1.4 要求记录 <code>x-hatch-auth-check-id</code> 与 <code>x-vercel-id</code>，用于判断「同一 checkId 批量失败 = 同一根因」。</p>
+<pre><code>
+# region_batch_har.py _do() 中捕获
+cid = rh.get(&#x27;x-hatch-auth-check-id&#x27;)
+if cid: self.check_id = cid
+vid = rh.get(&#x27;x-vercel-id&#x27;)
+if vid: self.vercel_id = vid
+</code></pre>
+<p><strong>实测</strong>：Muse 不返回 <code>x-hatch-auth-check-id</code>（全部为空），<code>x-vercel-id</code> 是边缘节点标识（iad1/pdx1/gru1/cle1），与成败无对应关系。</p>
+<hr>
+<h3>4.9 条款组（TOS content_version）全量清单与按国家映射</h3>
+<blockquote>v1.2 新增。依据：335 个 HAR 全量扫描 + 29 份历史文档 + 今天实测。</blockquote>
+<h4>4.9.1 什么是条款组</h4>
+<p><code>confirm-otp</code> 响应里的 <code>tos.content_version</code> 是<strong>服务端实验/合规分组标识</strong>，不是我们可控的参数。</p>
+<p><strong>硬约束</strong>（文档 <code>14:144</code>、<code>18:49</code> 双处明确）：</p>
+<blockquote>传非 <code>confirm-otp</code> 返回的版本 → <code>400 invalidRequest</code></blockquote>
+<p><strong>因此不能伪造、不能给某个国家硬指定版本</strong>，只能读取服务端下发的值并原样回传。</p>
+<h4>4.9.2 全部出现过的版本（335 个 HAR 扫描结果）</h4>
+<table><tr><th>版本字符串</th><th>出现次数</th><th>覆盖国家</th></tr><tr><td><code>ntp_welcome:hatch_v5_f2_muse+docs_v2</code></td><td>335</td><td>全部（<strong>restart 返回，不能用于建号</strong>）</td></tr><tr><td><code>ntm_create_account:default_v1_meta_account_v3+docs_v2</code></td><td>298</td><td>US/CA/BR/MX/AR/DE/ES/GB/IT/AU</td></tr><tr><td><code>ntm_create_account:muse_ntm_v1_uk+docs_v2</code></td><td>51</td><td><strong>ES/IT/AU/CL/FR/GB/JP/PE/PL/CO（10 国共用，非英国专属）</strong></td></tr><tr><td><code>ntm_create_account:muse_ntm_v1_br+docs_v2</code></td><td>3</td><td><strong>仅 BR（22:25 新上线）</strong></td></tr><tr><td><code>ntm_create_account:muse_ntm_v1_eu+docs_v2</code></td><td>2</td><td>DE / NL</td></tr></table>
+<p><strong>命名规则是「分组」而非「单国」</strong>：</p>
+<table><tr><th>分组</th><th>语义</th><th>覆盖</th></tr><tr><td><code>default_v1</code></td><td>美洲默认组</td><td>US / CA / MX / AR（BR 曾属此组）</td></tr><tr><td><code>muse_ntm_v1_uk</code></td><td>国际通用组</td><td>欧洲 + 亚太 + 拉美非美洲，共 10+ 国</td></tr><tr><td><code>muse_ntm_v1_eu</code></td><td>欧洲组</td><td>DE / NL</td></tr><tr><td><strong><code>muse_ntm_v1_br</code></strong></td><td><strong>巴西专属组</strong></td><td>BR</td></tr><tr><td><code>tx_il_v2</code></td><td>实验组（低通过率）</td><td>五国均出现过</td></tr></table>
+<h4>4.9.3 <code>muse_ntm_v1_br</code> 的发现过程（重要方法论）</h4>
+<p><strong>历史 29 份文档零记录</strong>（<code>13:177-181</code> 的条款组表只有 default_v1 / tx_il_v2 / uk / eu）。</p>
+<p>发现方式：<strong>按时间切分同一国家的 TOS 版本与结果</strong>。</p>
+<pre><code>
+时间        国家  版本              结果
+20:20:50   BR   default_v1       → registrationBlocked
+20:22:25   BR   tx_il_v2         → tosContentVersionMismatch
+20:24:43   BR   default_v1       → registrationBlocked
+20:25:46   BR   default_v1       → registrationBlocked
+20:27:56   BR   default_v1       → registrationBlocked
+20:31:17   BR   default_v1       → registrationBlocked
+21:02:57   BR   default_v1       → ✅ OK
+─────────────── 22:25 服务端上线巴西专属组 ───────────────
+22:25:03   BR   muse_ntm_v1_br   → ✅ OK
+22:40:33   BR   muse_ntm_v1_br   → ✅ OK
+22:47:59   BR   muse_ntm_v1_br   → ✅ OK
+22:55:17   BR   muse_ntm_v1_br   → ✅ OK
+23:02:48   BR   muse_ntm_v1_br   → ✅ OK
+</code></pre>
+<p><strong>结论：22:25 巴西从 <code>default_v1</code> 切到专属组 <code>muse_ntm_v1_br</code>，此后 5/5 全成功。这是服务端 rollout，不是我们改代码造成的。</strong></p>
+<h4>4.9.4 按国家映射现状（截至 23:15）</h4>
+<table><tr><th>国家</th><th>当前实际拿到的版本</th><th>实测成功率</th><th>是否存在专属版本</th></tr><tr><td><strong>BR</strong></td><td><strong><code>muse_ntm_v1_br</code></strong></td><td><strong>5/5 = 100%</strong></td><td>✅ 存在（22:25 上线）</td></tr><tr><td>US</td><td><code>default_v1</code></td><td>今天 1/3；历史 39 次</td><td>❌ 未观测到</td></tr><tr><td>CA</td><td><code>default_v1</code></td><td>今天 0/2；历史 31 次</td><td>❌ 未观测到</td></tr><tr><td>MX</td><td><code>default_v1</code></td><td>今天 0/2；历史 33 次</td><td>❌ 未观测到</td></tr><tr><td>AR</td><td><code>default_v1</code></td><td>今天 0/2；历史 26 次</td><td>❌ 未观测到</td></tr></table>
+<h4>4.9.5 按版本统计成功率（这是关键指标）</h4>
+<p><strong>全部历史：</strong></p>
+<table><tr><th>版本</th><th>尝试</th><th>成功</th><th>成功率</th></tr><tr><td><strong><code>muse_ntm_v1_br</code></strong></td><td>5</td><td>5</td><td><strong>100%</strong></td></tr><tr><td><code>muse_ntm_v1_uk</code></td><td>51</td><td>29</td><td><strong>56%</strong></td></tr><tr><td><code>default_v1</code></td><td>163</td><td>66</td><td><strong>40%</strong></td></tr><tr><td><code>tx_il_v2</code></td><td>27</td><td>2</td><td><strong>7%</strong></td></tr></table>
+<p><strong>仅 22:00 之后（三方对齐期间）：</strong></p>
+<table><tr><th>版本</th><th>尝试</th><th>成功</th><th>成功率</th></tr><tr><td><strong><code>muse_ntm_v1_br</code></strong></td><td>5</td><td>5</td><td><strong>100%</strong></td></tr><tr><td><code>default_v1</code></td><td>23</td><td>1</td><td><strong>4%</strong></td></tr><tr><td><code>tx_il_v2</code></td><td>1</td><td>0</td><td>0%</td></tr></table>
+<p><strong><code>default_v1</code> 从历史 40% 掉到今天的 4% —— 该组本身在收紧。</strong></p>
+<h4>4.9.6 对策略的直接含义</h4>
+<ul><li><strong>换 IP = 换抽组机会</strong>：同一个 IP 只对应一种版本（304 条记录里 0 个 IP 出现过两种版本），所以每次新 IP 都可能抽到不同分组。</li>
+<li><strong>抽到坏组就换</strong>：<code>tx_il_v2</code>（7%）和当前状态的 <code>default_v1</code>（4%）都属低通过率组。</li>
+<li><strong>抽到好组就是窗口期</strong>：<code>muse_ntm_v1_br</code> 出现时成功率 100%，应集中产能打该国。</li>
+<li><strong>定期复查版本分布</strong>：服务端会 rollout 新分组（巴西就是案例），每次开跑前应重新统计「国家 × 版本 × 成功率」。</li>
+<li><strong>不能伪造版本</strong>：任何硬指定非 confirm 返回值的尝试都会 400。</li>
+</ul><h4>4.9.7 待验证</h4>
+<table><tr><th>待验证项</th><th>方法</th></tr><tr><td>US/CA/MX/AR 是否会像 BR 一样上线专属组</td><td>持续记录每条的 <code>tos_confirm</code>，出现新字符串即报警</td></tr><tr><td><code>tx_il_v2</code> 是否真的 0%</td><td>文档 <code>16:151</code> 提出的实验：confirm 返回 <code>tx_il_v2</code> 后改传 <code>default_v1</code>，看是否 200。<strong>从未执行过</strong></td></tr><tr><td>版本是否与 IP 段绑定</td><td>记录每个 IP 的版本，看同一 /24 段是否同组</td></tr></table>
+<hr>
+<h2>五、数据模型</h2>
+<h3>5.0 文件清单</h3>
+<table><tr><th>文件</th><th>粒度</th><th>写入方</th><th>读取方</th></tr><tr><td><code>region_v2.jsonl</code></td><td>每号一条注册记录</td><td><code>run.py</code></td><td><code>verify.py</code> / <code>export.py</code> / <code>run.py</code></td></tr><tr><td><code>region_s4.jsonl</code></td><td>历史批次</td><td>历史脚本</td><td>统计口径</td></tr><tr><td><code>region_batch.jsonl</code></td><td>历史批次</td><td>历史脚本</td><td>统计口径</td></tr><tr><td><code>region_batch_har.jsonl</code></td><td>历史批次</td><td>历史脚本</td><td>统计口径</td></tr><tr><td><code>login_creds.jsonl</code></td><td>每号一条凭证</td><td><code>attempt_once</code></td><td><code>export.py</code> / <code>run.py</code></td></tr><tr><td><code>mailtd_accounts.jsonl</code></td><td>每个邮箱一条</td><td><code>mailtd_adapter</code></td><td><code>export.py</code></td></tr></table>
+<h3>5.1 <code>region_v2.jsonl</code> 字段</h3>
+<table><tr><th>字段</th><th>类型</th><th>说明</th></tr><tr><td><code>cc</code></td><td>str</td><td>国家代码</td></tr><tr><td><code>i</code></td><td>int</td><td>全局序号</td></tr><tr><td><code>attempt</code></td><td>int</td><td>第几次尝试</td></tr><tr><td><code>ip</code></td><td>str</td><td>出口 IP</td></tr><tr><td><code>ts</code></td><td>str</td><td>注册时间 <code>YYYY-MM-DDTHH:MM:SS</code></td></tr><tr><td><code>addr</code></td><td>str</td><td>邮箱地址</td></tr><tr><td><code>mail</code></td><td>int</td><td>建箱 HTTP 状态</td></tr><tr><td><code>code</code></td><td>str</td><td>验证码</td></tr><tr><td><code>tos_restart</code></td><td>str</td><td>restart 返回的 TOS 版本</td></tr><tr><td><code>tos_confirm</code></td><td>str</td><td>confirm-otp 返回的 TOS 版本</td></tr><tr><td><code>tos_used</code></td><td>str</td><td>实际提交的版本</td></tr><tr><td><code>tos_retry</code></td><td>str</td><td>409 后重试用的版本</td></tr><tr><td><code>signal</code></td><td>bool</td><td>放行信号</td></tr><tr><td><code>register</code></td><td>int</td><td>register-completion 状态码</td></tr><tr><td><code>result</code></td><td>str</td><td><code>OK</code> 或失败原因</td></tr><tr><td><code>fail_class</code></td><td>str</td><td><code>ok</code> / <code>blocked</code> / <code>tosMismatch</code> / <code>mailTimeout</code> / <code>mail</code> / <code>server</code> / <code>exception</code></td></tr><tr><td><code>acct</code></td><td>str</td><td><code>frl_account_id</code></td></tr><tr><td><code>sec</code></td><td>float</td><td>耗时秒</td></tr><tr><td><code>har</code></td><td>str</td><td>HAR 文件名</td></tr><tr><td><code>has_sess</code></td><td>bool</td><td>是否抓到 <code>hatch_sess</code></td></tr><tr><td><code>cred_saved</code></td><td>bool</td><td>凭证是否已落盘</td></tr></table>
+<h3>5.2 <code>login_creds.jsonl</code> 字段</h3>
+<table><tr><th>字段</th><th>说明</th></tr><tr><td><code>email</code></td><td>账号邮箱</td></tr><tr><td><code>result</code></td><td><code>OK</code></td></tr><tr><td><code>cookies</code></td><td>全部 <code>.muse.ai</code> Cookie（<code>hatch_sess</code> / <code>datr</code> / <code>hatch_native_auth_*</code>）</td></tr><tr><td><code>acct</code></td><td><code>frl_account_id</code></td></tr><tr><td><code>cc</code></td><td>国家</td></tr><tr><td><code>ts</code></td><td>记录时间</td></tr><tr><td><code>source</code></td><td><code>register</code> / <code>relogin</code></td></tr></table>
+<h3>5.3 <code>mailtd_accounts.jsonl</code> 字段</h3>
+<table><tr><th>字段</th><th>说明</th></tr><tr><td><code>address</code></td><td>邮箱地址</td></tr><tr><td><code>id</code></td><td>mail.td account id（复登必需）</td></tr><tr><td><code>password</code></td><td>邮箱密码</td></tr><tr><td><code>token</code></td><td>账户 token</td></tr><tr><td><code>domain</code></td><td>域名</td></tr><tr><td><code>created_at</code></td><td>创建时间</td></tr></table>
+<hr>
+<h2>六、外部依赖</h2>
+<h3>6.1 .env 配置项</h3>
+<table><tr><th>键</th><th>说明</th></tr><tr><td><code>MAILTD_API_TOKEN</code></td><td>mail.td token</td></tr><tr><td><code>MAILTD_BASE_URL</code></td><td><code>https://api.mail.td</code></td></tr><tr><td><code>MAILTD_DOMAIN</code></td><td>默认域名</td></tr><tr><td><code>MAILTD_PASSWORD</code></td><td>邮箱密码</td></tr><tr><td><code>MAILTD_TIMEOUT</code></td><td>请求超时</td></tr><tr><td><code>PROXY</code></td><td>Shifter 代理模板</td></tr><tr><td><code>MUSE_DOB</code> / <code>MUSE_FIRST</code> / <code>MUSE_LAST</code></td><td>注册资料</td></tr><tr><td><code>MUSE_ENTRY</code></td><td>入口标识</td></tr></table>
+<h3>6.2 服务状态</h3>
+<table><tr><th>服务</th><th>用途</th><th>状态</th></tr><tr><td>mail.td</td><td>邮箱</td><td>✅ 可用，ops 100000/月</td></tr><tr><td>Shifter</td><td>代理</td><td>✅ 可用，205M IP</td></tr><tr><td><code>muse.ai</code></td><td>目标</td><td>⚠️ 可注册，但 <code>registrationBlocked</code> 占失败 76%</td></tr></table>
+<h3>6.3 域名实测数据</h3>
+<blockquote>v1.2 更正：v1.1 把「注册失败」归因为域名额度，<strong>这是错的</strong>。</blockquote>
+<table><tr><th>域名</th><th>历史尝试</th><th>历史成功</th><th>备注</th></tr><tr><td><code>nqmo.com</code></td><td>67</td><td>2</td><td>已消耗，从默认列表移除</td></tr><tr><td><code>end.tw</code></td><td>6+</td><td>3+</td><td>正常使用</td></tr><tr><td><code>qabq.com</code> / <code>uuf.me</code> / <code>6n9.net</code> / <code>sugtbt.com</code> / <code>dbker.com</code></td><td>少量</td><td>有成功</td><td>正常使用</td></tr></table>
+<p><strong>更正说明</strong>：早期观察到的「某域名用几次后就失败」并非域名被拉黑，而是同时叠加了：</p>
+<ul><li>复用了旧邮箱 → 提交旧验证码 → <code>429 tooManyAttempts</code></li>
+<li>服务端 <code>registrationBlocked</code> 静默拒绝</li>
+</ul><p><strong>域名本身不构成瓶颈</strong>，所以 v1.2 取消了域名限次与冷却。</p>
+<hr>
+<h2>七、已知约束</h2>
+<table><tr><th>约束</th><th>现象</th><th>对策</th></tr><tr><td><strong><code>registrationBlocked</code>（首要瓶颈）</strong></td><td>403 静默拒绝，无原因说明；占全部失败 76%</td><td>换 IP + 控频撞概率，客户端无法根治</td></tr><tr><td><strong>号间隔</strong></td><td>低于 60 秒时失败率显著上升</td><td><code>--gap 60 --gap-max 120</code></td></tr><tr><td><strong>每 IP 只能建 1 号</strong></td><td>同 IP 第 2 个起必 403</td><td>每号固定 1 个新 sid</td></tr><tr><td><strong>mail.td 建箱限频</strong></td><td>超出返回 429</td><td>代码内 1.10 秒/次节流 + 退避</td></tr><tr><td><strong>TOS 版本轮换</strong></td><td>版本不符 409</td><td>按地区候选表自动重试</td></tr><tr><td><strong><code>tx_il_v2</code> 实验组</strong></td><td>该组成功率 0%</td><td>检测到立即放弃</td></tr></table>
+<h3>技术债</h3>
+<table><tr><th>项</th><th>说明</th><th>优先级</th></tr><tr><td>统计口径分散</td><td>4 个数据文件需合并统计</td><td>中</td></tr><tr><td>历史账号无凭证</td><td>部分早期账号缺 <code>hatch_sess</code>，邮箱已失效不可补</td><td>低（不可逆）</td></tr><tr><td>Webhook 依赖公网隧道</td><td>隧道不稳定</td><td>低</td></tr><tr><td><code>--tries</code> 参数闲置</td><td>已不重试，参数未删</td><td>低</td></tr></table>
+<hr>
+<h2>八、运维手册</h2>
+<h3>8.1 常用命令</h3>
+<pre><code>
+cd D:\Axiangmu\muse网页端\web
+
+python run.py 100 --gap 30     # 跑量
+python verify.py               # 看进度
+python export.py               # 导出 Excel
+python -m py_compile run.py    # 语法检查
+</code></pre>
+<h3>8.2 健康检查</h3>
+<pre><code>
+# 模块导入完整性
+python -c &quot;import sys;sys.path.insert(0,&#x27;.&#x27;);[__import__(m) for m in [&#x27;envload&#x27;,&#x27;run_full&#x27;,&#x27;region_batch_har&#x27;,&#x27;mailtd_adapter&#x27;,&#x27;region_batch_v2_td&#x27;]]&quot;
+
+# mail.td 额度
+python -c &quot;import requests,os;print(requests.get(&#x27;https://api.mail.td/api/user/me&#x27;,headers={&#x27;Authorization&#x27;:&#x27;Bearer &#x27;+os.environ[&#x27;MAILTD_API_TOKEN&#x27;]}).json())&quot;
+
+# 代理可用性
+python -c &quot;import sys;sys.path.insert(0,&#x27;.&#x27;);import envload;envload.load();from region_batch_har import proxy_for,ip_of;print(ip_of(proxy_for(&#x27;us&#x27;)))&quot;
+</code></pre>
+<h3>8.3 故障排查</h3>
+<table><tr><th>现象</th><th>定位</th><th>处置</th></tr><tr><td><code>restart_403</code></td><td>请求头缺失</td><td>检查 <code>HDRS</code> 完整性</td></tr><tr><td><code>csrfFailed</code></td><td>CSRF 取值错误</td><td>取 Cookie <code>hatch_native_auth_csrf</code> 小数点前段</td></tr><tr><td><code>mailTimeout</code></td><td>邮件 70 秒未到</td><td>换新邮箱；检查 mail.td 额度</td></tr><tr><td><code>MAIL_FAIL 429</code></td><td>mail.td 建箱限频</td><td>已在 <code>_request()</code> 内自动退避；检查是否绕过限流</td></tr><tr><td><code>tosContentVersionMismatch</code></td><td>TOS 版本轮换</td><td>自动按地区候选表重试</td></tr><tr><td><code>invalidRequest</code></td><td><code>registration_state</code> 非 <code>completion_required</code>，或用了 <code>ntp_welcome</code> 版本</td><td>已加 state 检查 + 禁用 restart TOS</td></tr><tr><td><code>tooManyAttempts</code>（429）</td><td><strong>验证码错误次数过多</strong></td><td>每号新邮箱（已实施）；撞到则停 300 秒</td></tr><tr><td><code>registrationBlocked</code>（403）</td><td>服务端静默拒绝</td><td>换 IP + 控频；无法从客户端根治</td></tr><tr><td><code>has_sess=False</code></td><td>Cookie 未抓到</td><td>检查 <code>register_once()</code> 抓取段</td></tr><tr><td><code>state:account_selection_required</code></td><td>该邮箱已有账号残留</td><td>该邮箱作废，换新邮箱</td></tr><tr><td>IP 与 <code>cc</code> 不一致</td><td>用了裸 <code>proxy_for(cc)</code> 没带 sid</td><td>必须走 <code>pick_route()</code> + <code>pw_proxy()</code></td></tr></table>
+<hr>
+<h2>九、迭代路线</h2>
+<h3>阶段一：跑满 100 个带凭证账号（当前）</h3>
+<ul><li><span class="check">✔</span> 代码清理：403 文件 → 10 个生产文件</li>
+<li><span class="check">✔</span> 统一统计口径（4 个数据文件合并）</li>
+<li><span class="check">✔</span> 注册当场抓 Cookie</li>
+<li><span class="check">✔</span> TOS 版本自动重试</li>
+<li><span style="color:#6b7f9c">☐</span> <strong>降低 registrationBlocked 比例</strong> ← 当前阻塞（换 IP + 控频）</li>
+<li><span style="color:#6b7f9c">☐</span> 今日 20:00 后账号达到 100</li>
+</ul><h3>阶段二：扩量</h3>
+<ul><li><span style="color:#6b7f9c">☐</span> 扩充邮箱域名来源</li>
+<li><span style="color:#6b7f9c">☐</span> 按 IP 段统计 registrationBlocked 率，识别被标记的 IP 段</li>
+<li><span style="color:#6b7f9c">☐</span> 稳定 webhook 通道（固定公网入口）</li>
+</ul><h3>阶段三：数据交付</h3>
+<ul><li><span style="color:#6b7f9c">☐</span> 导出模板固化（账号总表 / 凭证明细 / 汇总）</li>
+<li><span style="color:#6b7f9c">☐</span> 凭证有效性抽检（用 <code>hatch_sess</code> 实测访问 <code>/api/consent/status</code>）</li>
+</ul><hr>
+<h2>十、变更记录</h2>
+<table><tr><th>日期</th><th>版本</th><th>变更</th></tr><tr><td>2026-12-06</td><td><strong>v1.2</strong></td><td><strong>三方对齐修复</strong>（locale / timezone / Accept-Language 跟随出口 IP 国家）：实测成功率 7%→40%，US/BR 由 403 转为 OK；新增 <strong>4.7</strong> <code>registrationBlocked</code> 释义 + 29 份文档全量检索（含历史已排除假设、3 次重试标准、两种刹车机制）；新增 <strong>4.8</strong> 本轮实测数据与代码记录</td></tr><tr><td>2026-12-06</td><td><strong>v1.2</strong></td><td><strong>429 根因更正</strong>（不是速度，是「错码累积」）；改为<strong>每号新邮箱不复用</strong>；号间隔 8 秒→60~120 秒；429 冷却 30 秒→300 秒；代理改为 <strong>sid+ttl 固定 IP</strong>（官方规范）；新增 <code>registration_state</code> 检查；禁用 restart 的 <code>ntp_welcome</code> TOS；删除 <code>region_batch_v2_td.py</code> 死代码；删除无数据支撑的域名限次/冷却</td></tr><tr><td>2026-12-06</td><td>v1.1</td><td>文档规范化；代码与文档去除历史遗留命名</td></tr><tr><td>2026-12-06</td><td>v1.0</td><td>首版：代码清理完成，架构定型</td></tr></table>
+  <footer>Muse Web 注册系统 · 项目文档</footer>
+</div>
+</body>
+</html>
