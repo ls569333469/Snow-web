@@ -65,9 +65,6 @@ class Sess:
         self.email = ''
         if proxy:
             self.proxy, self.sid, self.ip = proxy, '', '?'
-        elif self.region == 'direct':
-            # 直连：用本机出口 IP（中国），实测免实名
-            self.proxy, self.sid, self.ip = None, 'direct', 'local'
         else:
             self.proxy, self.sid, self.ip = new_proxy(self.region, ttl)
         self.ctx = None

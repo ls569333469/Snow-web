@@ -46,7 +46,8 @@ python muse.py board                       结果总览
 
 `run` 参数：`--target` 目标数量 / `--workers` 并发路数 / `--region` 地区 / `--budget` 尝试上限
 
-地区：`hk` `us` `sg` `jp` `tw` `uk` `ca` `au`，默认 `hk`。
+地区：`hk` `us`，默认 `hk`。
+`hk` 是主力路线（实测注册成功且免实名）；`us` 跑过（`register 200` 但强制实名），留作对照。
 换地区会同时切换**代理出口国家、浏览器语言、系统时区、profile 前缀**。
 
 ---

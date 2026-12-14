@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>muselib 接入二代项目 · 技术方案</title>
+<style>
+:root{
+  --bg:#0a0c10; --surface:#11141a; --surface2:#161a22; --surface3:#1c212b;
+  --line:#242a36; --line2:#2e3543;
+  --tx:#e9edf4; --tx2:#a7b0c0; --tx3:#6f7889;
+  --acc:#4c8dff; --acc2:#6da2ff; --ok:#35d399; --warn:#f5b544; --bad:#f4685f;
+  --bgok:#0f2e22; --bgwarn:#33260c; --bgbad:#331515; --bginfo:#16203a;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--tx);font-family:var(--font);
+  font-size:14px;line-height:1.75;-webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{margin:0;font-weight:640;letter-spacing:-.01em}
+p{margin:0 0 12px}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:12.5px;background:#07090c;
+  border:1px solid var(--line);padding:1px 5px;border-radius:4px;color:#9ecbff}
+pre{background:#07090c;border:1px solid var(--line);border-radius:8px;
+  padding:14px 16px;overflow-x:auto;margin:0 0 14px}
+pre code{background:none;border:none;padding:0;color:#c7d2e3;font-size:12.5px;line-height:1.7}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2b3240;border-radius:5px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#3a4354}
+
+/* 布局 */
+.wrap{display:grid;grid-template-columns:250px 1fr;max-width:1500px;margin:0 auto}
+nav{
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+  background:var(--surface);border-right:1px solid var(--line);
+  padding:20px 0;
+}
+nav .brand{padding:0 20px 16px;border-bottom:1px solid var(--line);margin-bottom:12px}
+nav .brand .t{font-size:14px;font-weight:660}
+nav .brand .s{font-size:11px;color:var(--tx3);margin-top:1px}
+nav .grp{font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--tx3);padding:14px 20px 5px}
+nav a{display:block;padding:5px 20px;color:var(--tx2);font-size:12.5px;
+  text-decoration:none;border-left:2px solid transparent}
+nav a:hover{background:var(--surface2);color:var(--tx)}
+main{padding:34px 44px 90px;min-width:0}
+@media(max-width:1080px){
+  .wrap{grid-template-columns:1fr}
+  nav{position:static;height:auto}
+  main{padding:22px 18px 60px}
+}
+
+/* 头部 */
+.hero{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:30px}
+.hero h1{font-size:27px;margin-bottom:8px}
+.hero .sub{color:var(--tx2);font-size:13.5px;margin-bottom:14px}
+.meta{display:flex;flex-wrap:wrap;gap:20px;font-size:11.5px;color:var(--tx3)}
+.meta b{color:var(--tx2);font-weight:560}
+
+/* 章节 */
+section{margin-bottom:46px;scroll-margin-top:20px}
+section>h2{
+  font-size:18px;padding-bottom:9px;border-bottom:1px solid var(--line);
+  margin-bottom:18px;display:flex;align-items:center;gap:10px;
+}
+section>h2 .n{
+  width:24px;height:24px;border-radius:6px;background:var(--bginfo);
+  color:var(--acc);display:grid;place-items:center;font-size:12px;font-weight:660;
+  flex:0 0 24px;
+}
+h3{font-size:14.5px;margin:24px 0 10px;color:var(--acc2)}
+h4{font-size:13px;margin:16px 0 7px;color:var(--tx)}
+
+/* 卡片 */
+.card{background:var(--surface);border:1px solid var(--line);
+  border-radius:10px;overflow:hidden;margin-bottom:16px}
+.card>header{padding:11px 16px;border-bottom:1px solid var(--line);
+  background:var(--surface2);font-size:12.5px;font-weight:600;
+  display:flex;align-items:center;gap:10px}
+.card>header .r{margin-left:auto;font-size:11px;color:var(--tx3);font-weight:400}
+.card>.body{padding:16px}
+.card>.body.flush{padding:0}
+
+/* 表格 */
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+th{text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--tx3);background:var(--surface2);padding:8px 14px;
+  border-bottom:1px solid var(--line);font-weight:560;white-space:nowrap}
+td{padding:7px 14px;border-bottom:1px solid #1a1e26;vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:#151920}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.mono,.mono{font-family:var(--mono);font-size:12px}
+.muted{color:var(--tx3)}
+
+/* 徽标 */
+.b{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;
+  border-radius:20px;font-size:10.5px;font-weight:560;line-height:1.7;white-space:nowrap}
+.b.ok{background:var(--bgok);color:var(--ok)}
+.b.warn{background:var(--bgwarn);color:var(--warn)}
+.b.bad{background:var(--bgbad);color:var(--bad)}
+.b.info{background:var(--bginfo);color:var(--acc)}
+.b.dim{background:var(--surface3);color:var(--tx3)}
+
+/* 指标 */
+.kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:9px;
+  padding:13px 15px;position:relative;overflow:hidden}
+.kpi::after{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:var(--line2)}
+.kpi.ok::after{background:var(--ok)} .kpi.warn::after{background:var(--warn)}
+.kpi.bad::after{background:var(--bad)} .kpi.info::after{background:var(--acc)}
+.kpi .k{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--tx3)}
+.kpi .v{font-size:25px;font-weight:660;font-variant-numeric:tabular-nums;
+  line-height:1.25;margin-top:2px;letter-spacing:-.02em}
+.kpi .d{font-size:11px;color:var(--tx3)}
+.kpi.ok .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.bad .v{color:var(--bad)}
+
+/* 条 */
+.bar{height:20px;border-radius:4px;background:var(--surface3);overflow:hidden;
+  display:flex;font-size:10.5px}
+.bar>i{display:flex;align-items:center;justify-content:center;height:100%;
+  color:#061020;font-weight:600;white-space:nowrap;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:11px;font-size:11.5px;color:var(--tx2)}
+.legend .k{display:inline-flex;align-items:center;gap:6px}
+.sw{width:9px;height:9px;border-radius:2px}
+
+/* 提示块 */
+.note{border-left:3px solid var(--acc);background:var(--surface2);
+  border-radius:0 7px 7px 0;padding:11px 16px;margin:0 0 14px;font-size:13px;color:var(--tx2)}
+.note.bad{border-left-color:var(--bad)}
+.note.warn{border-left-color:var(--warn)}
+.note.ok{border-left-color:var(--ok)}
+.note b{color:var(--tx)}
+
+/* 代码块标题 */
+.codetitle{font-size:11px;color:var(--tx3);font-family:var(--mono);
+  padding:0 0 6px;display:flex;gap:10px}
+.codetitle .tag{color:var(--acc)}
+
+/* 流程图 */
+.flow{display:flex;flex-direction:column;gap:0}
+.flow .step{display:flex;gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}
+.flow .step:last-child{border-bottom:none}
+.flow .num{flex:0 0 26px;height:26px;border-radius:50%;background:var(--bginfo);
+  color:var(--acc);display:grid;place-items:center;font-size:11.5px;font-weight:660}
+.flow .c{flex:1;min-width:0}
+.flow .c .t{font-weight:600;font-size:13px}
+.flow .c .m{font-family:var(--mono);font-size:11.5px;color:var(--acc2);margin-top:1px}
+.flow .c .d{font-size:12.5px;color:var(--tx2);margin-top:3px}
+
+/* 目录树 */
+.tree{font-family:var(--mono);font-size:12.5px;line-height:1.85;color:var(--tx2);
+  background:#07090c;border:1px solid var(--line);border-radius:8px;padding:15px 18px;
+  overflow-x:auto;white-space:pre}
+.tree .new{color:var(--ok)}
+.tree .mod{color:var(--warn)}
+.tree .keep{color:var(--tx3)}
+.tree .c{color:var(--tx3)}
+
+/* 两列 */
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.cols2{grid-template-columns:1fr}}
+
+ul.tight{margin:0 0 12px;padding-left:20px}
+ul.tight li{margin-bottom:5px}
+ol.tight{margin:0 0 12px;padding-left:22px}
+ol.tight li{margin-bottom:6px}
+
+.tag-row{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <div class="brand">
+    <div class="t">muselib 接入方案</div>
+    <div class="s">Any Auto Register · platforms/muse</div>
+  </div>
+  <div class="grp">分析</div>
+  <a href="#s1">一、现状诊断</a>
+  <a href="#s2">二、缺口判定</a>
+  <a href="#s3">三、接入定位</a>
+  <div class="grp">设计</div>
+  <a href="#s4">四、架构设计</a>
+  <a href="#s5">五、接口对接</a>
+  <a href="#s6">六、状态映射</a>
+  <a href="#s7">七、凭据存储</a>
+  <div class="grp">执行</div>
+  <a href="#s8">八、实施步骤</a>
+  <a href="#s9">九、风险对策</a>
+  <a href="#s10">十、工作量估算</a>
+  <a href="#s11">十一、待你决策</a>
+</nav>
+
+<main>
+
+<div class="hero">
+  <h1>把 muselib 接入二代项目 · 技术方案</h1>
+  <div class="sub">
+    目标：把已验证的浏览器接口驱动注册能力，作为 Muse 平台的<b>第三种入册入口</b>接进
+    Any Auto Register；邮箱、代理、账号管理全部复用二代公共模块。
+  </div>
+  <div class="meta">
+    <span>数据来源 <b>account_manager.db</b>（只读查询）</span>
+    <span>尝试记录 <b>703</b> 条</span>
+    <span>账号 <b>355</b> 个</span>
+    <span>批次 <b>87</b> 个</span>
+    <span>生成时间 <b>2026-12-14</b></span>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s1">
+  <h2><span class="n">1</span>现状诊断：二代 Muse 到底缺什么</h2>
+
+  <p>结论先说：<b>二代只有 APP 协议一条腿在跑，浏览器协议代码还在，但 703 次尝试里一次都没走过。</b></p>
+
+  <h3>1.1 执行器分布 —— 决定性证据</h3>
+  <div class="kpis">
+    <div class="kpi info"><div class="k">app_protocol</div><div class="v">700</div>
+      <div class="d">占 99.6%</div></div>
+    <div class="kpi bad"><div class="k">web / browser</div><div class="v">0</div>
+      <div class="d">从未运行</div></div>
+    <div class="kpi"><div class="k">无标记</div><div class="v">3</div>
+      <div class="d">早期残留</div></div>
+  </div>
+
+  <div class="card">
+    <header><span>attempt 记录里的 executor 字段</span><span class="r">全量 703 条</span></header>
+    <div class="body flush">
+      <table>
+        <thead><tr><th>executor</th><th class="num">条数</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">app_protocol</td><td class="num">700</td>
+            <td>走 <code>hatch-api.meta.ai</code> + 设备证明</td></tr>
+          <tr><td class="mono muted">(无)</td><td class="num">3</td>
+            <td>早期记录，未写 executor</td></tr>
+          <tr><td class="mono">headless / web</td><td class="num">0</td>
+            <td class="muted">代码在，但无任何运行记录</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="note warn">
+    <b>补充证据：</b>全库搜索 <code>public_json</code> 里含 <code>headless</code> 或 <code>web</code>
+    字样的记录只有 <b>6 条</b>，且都不在 executor 字段里 —— 说明浏览器路线确实没有被真正执行过。
+  </div>
+
+  <h3>1.2 失败原因分布 —— 和我们的墙是同一堵</h3>
+  <div class="card">
+    <header><span>result_code</span><span class="r">703 条 attempt</span></header>
+    <div class="body flush">
+      <table>
+        <thead><tr><th>result_code</th><th class="num">条数</th><th>判定</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">registrationBlocked</td><td class="num">315</td>
+            <td><span class="b bad">建号被拒</span> 最大失败原因</td></tr>
+          <tr><td class="mono">created_age_verification_required</td><td class="num">169</td>
+            <td><span class="b warn">建成但要实名</span></td></tr>
+          <tr><td class="mono">created</td><td class="num">115</td>
+            <td><span class="b ok">建成</span></td></tr>
+          <tr><td class="mono">created_waitlisted</td><td class="num">71</td>
+            <td><span class="b ok">建成进候补</span></td></tr>
+          <tr><td class="mono">TimeoutError</td><td class="num">9</td>
+            <td><span class="b dim">超时</span></td></tr>
+          <tr><td class="mono">task_interrupted</td><td class="num">6</td>
+            <td><span class="b dim">任务中断</span></td></tr>
+          <tr><td class="mono">http_rejected</td><td class="num">4</td>
+            <td><span class="b bad">HTTP 被拒</span></td></tr>
+          <tr><td class="mono">transport_failed</td><td class="num">4</td>
+            <td><span class="b bad">传输失败</span></td></tr>
+          <tr><td class="mono">unsupported_challenge</td><td class="num">3</td>
+            <td><span class="b warn">挑战不支持</span></td></tr>
+          <tr><td class="mono">ConnectionError</td><td class="num">2</td>
+            <td><span class="b bad">连接错误</span></td></tr>
+          <tr><td class="mono">completion_result_unknown</td><td class="num">2</td>
+            <td><span class="b dim">结果不明</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="note bad">
+    <b>关键判断：</b><code>registrationBlocked 315 条</code> 这个比例说明 —— APP 协议这条路
+    已经被 Meta 的邮箱域名/环境信誉判定挡住了。<b>这跟我们今天在浏览器路线上遇到的 403
+    是同一类封锁</b>，区别只是我们拿到了明确的 HTTP 状态码与 <code>type</code> 字段，
+    而 APP 协议只能拿到一个笼统的 result_code。
+  </div>
+
+  <h3>1.3 账号状态 —— 48% 是死号</h3>
+  <div class="card">
+    <header><span>accounts（platform=muse）</span><span class="r">355 个</span></header>
+    <div class="body">
+      <div class="bar">
+        <i style="width:47.9%;background:var(--warn)">170</i>
+        <i style="width:29%;background:var(--ok)">103</i>
+        <i style="width:23.1%;background:var(--tx3)">82</i>
+      </div>
+      <div class="legend">
+        <span class="k"><i class="sw" style="background:var(--warn)"></i>
+          age_verification_required <b>170</b>（48%）</span>
+        <span class="k"><i class="sw" style="background:var(--ok)"></i>
+          registered <b>103</b>（29%）</span>
+        <span class="k"><i class="sw" style="background:var(--tx3)"></i>
+          waitlisted <b>82</b>（23%）</span>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <thead><tr><th>维度</th><th>数值</th><th>解读</th></tr></thead>
+    <tbody>
+      <tr><td>region</td><td class="mono">JP × 354</td>
+        <td>全部日本 IP，单一地区，没有地区维度对比数据</td></tr>
+      <tr><td>task_runs</td><td class="mono">done 742 / failed 16 / stopped 11</td>
+        <td>任务层面成功率 96.5%，但"done"只代表跑完，不代表建成可用号</td></tr>
+      <tr><td>muse_batches</td><td class="mono">87 个</td>
+        <td>最近几个批次状态为 failed / stopped</td></tr>
+      <tr><td>stage 分布</td><td class="mono">finished 355 / register_completion 321</td>
+        <td>321 条停在 register_completion —— 正是建号被拒那一步</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s2">
+  <h2><span class="n">2</span>缺口判定</h2>
+
+  <div class="cols2">
+    <div class="card">
+      <header><span>二代已经有的</span><span class="r">可复用</span></header>
+      <div class="body">
+        <ul class="tight">
+          <li><b>邮箱池</b> —— Microsoft Reader / Apple Mail / Luckmail 三种，统一
+            <code>BaseMailbox</code> 接口</li>
+          <li><b>代理池</b> —— Shifter 接入，<code>tasks.py</code> 统一下发</li>
+          <li><b>账号管理</b> —— <code>Account</code> 模型 + DB + 状态机 + 修复/刷新接口</li>
+          <li><b>批次引擎</b> —— 并发、间隔、超时、重试、停止、续跑</li>
+          <li><b>凭据加密</b> —— <code>secret_box</code> + <code>evidence_cipher</code></li>
+          <li><b>Web UI + API</b> —— 116 个路由，含批次与尝试的全部操作</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <header><span>二代缺的</span><span class="r">本次接入目标</span></header>
+      <div class="body">
+        <ul class="tight">
+          <li><b>接口驱动注册</b> —— 现有 web 引擎靠 locator 点界面，文案一改就崩</li>
+          <li><b>精确错误诊断</b> —— 拿不到 <code>registrationBlocked</code> 之外的细节</li>
+          <li><b>验证早退</b> —— 建成后不查 ccv，白白跑完激活</li>
+          <li><b>域名信誉</b> —— 只校验"域名几级"，没有信誉概念</li>
+          <li><b>地区对比</b> —— 只有 JP，没跑过 HK / US 对照</li>
+          <li><b>会话复活</b> —— <code>hatch_sess</code> 不落盘，账号重启即失联</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="note ok">
+    <b>接入的实质：</b>不是替换二代的 Muse 实现，而是<b>补一条我们已经跑通的入口</b>。
+    二代的三块公共能力（邮箱、代理、账号管理）原样复用，我们只提供"怎么把号注册出来"这一段。
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s3">
+  <h2><span class="n">3</span>接入定位：第三种执行器</h2>
+
+  <p>二代 <code>plugin.py</code> 里 <code>register()</code> 按 <code>executor_type</code> 分流，
+  这就是现成的扩展点：</p>
+
+  <pre><div class="codetitle"><span class="tag">platforms/muse/plugin.py</span><span>当前</span></div><code>supported_executors = ["headed", "headless", "protocol"]
+
+def register(self, email=None, password=None) -> Account:
+    if self.config.executor_type == "protocol":
+        from .app_registration_engine import MuseAppRegistrationEngine
+        return MuseAppRegistrationEngine(self).run(email=email)
+    from .registration_engine import MuseRegistrationEngine
+    return MuseRegistrationEngine(self).run(email=email)</code></pre>
+
+  <p>接入后变成三条并行入口：</p>
+
+  <div class="card">
+    <header><span>三条入册入口的分工</span></header>
+    <div class="body flush">
+      <table>
+        <thead><tr><th>executor_type</th><th>实现</th><th>驱动方式</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono">protocol</td>
+            <td class="mono">app_registration_engine.py</td>
+            <td>APP 协议 <code>hatch-api.meta.ai</code> + 设备证明</td>
+            <td><span class="b warn">在用，315 条被拒</span></td>
+          </tr>
+          <tr>
+            <td class="mono">headless / headed</td>
+            <td class="mono">registration_engine.py</td>
+            <td>locator 点界面</td>
+            <td><span class="b dim">代码在，未运行</span></td>
+          </tr>
+          <tr>
+            <td class="mono" style="color:var(--ok)">web_api</td>
+            <td class="mono" style="color:var(--ok)">web_api_engine.py（新增）</td>
+            <td style="color:var(--ok)"><code>page.evaluate(fetch)</code> 调接口</td>
+            <td><span class="b ok">本次接入</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h3>3.1 为什么值得单独加一条，而不是改造现有 web 引擎</h3>
+  <table>
+    <thead><tr><th>维度</th><th>二代现有 web 引擎</th><th>muselib 接口驱动</th></tr></thead>
+    <tbody>
+      <tr><td>驱动方式</td><td><code>get_by_role("textbox", name="手机号或邮箱")</code></td>
+        <td><code>fetch('/api/auth/native/send-otp')</code></td></tr>
+      <tr><td>官网改文案</td><td><span class="b bad">直接崩</span></td>
+        <td><span class="b ok">不受影响</span></td></tr>
+      <tr><td>错误诊断</td><td>靠页面文本匹配 <code>KNOWN_BLOCKED_TEXTS</code></td>
+        <td>有 HTTP 状态码 + <code>type</code> + <code>display_detail</code></td></tr>
+      <tr><td>CSRF 轮换</td><td>由界面隐式处理</td><td>每请求前重读 cookie，显式处理</td></tr>
+      <tr><td>验证早退</td><td>无</td><td>查 <code>ccv-status</code>，省约 40 秒/号</td></tr>
+      <tr><td>单号耗时</td><td>等界面渲染，较慢</td><td>31～93 秒（实测）</td></tr>
+      <tr><td>TLS 指纹</td><td>真 Chrome</td><td>真 Chrome（<code>ja4 t13d1518h2</code>，20 扩展）</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>保留现有引擎的理由：</b>它是兜底。当官网接口改动而我们没跟上时，
+    界面驱动虽然脆但仍然可能走得通 —— 只要文案没变。两条腿总比一条强。
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s4">
+  <h2><span class="n">4</span>架构设计</h2>
+
+  <h3>4.1 分层</h3>
+  <pre><div class="codetitle"><span>调用链</span></div><code>Web UI / API
+    │
+    ▼
+批次引擎  services / api  ──────── 并发、间隔、超时、停止、续跑（二代原有）
+    │
+    ▼
+MusePlatform.register()          ── plugin.py（加一个分支）
+    │
+    ├── executor_type == "protocol"      → MuseAppRegistrationEngine   （不动）
+    ├── executor_type == "headless"      → MuseRegistrationEngine      （不动）
+    └── executor_type == "web_api"       → MuseWebApiEngine            ★ 新增
+                                                  │
+                                                  ▼
+                                        webflow（muselib 移植）
+                                        register / verify / activate
+                                                  │
+                        ┌─────────────────────────┼─────────────────────────┐
+                        ▼                         ▼                         ▼
+                 二代 BaseMailbox          二代 代理（tasks 下发）      二代 Account / DB
+                 get_email()                proxy_url                   Account + 状态映射
+                 get_current_ids()                                       secret_box 加密
+                 wait_for_code()                                         registration_saved()</code></pre>
+
+  <h3>4.2 目录落位</h3>
+  <div class="tree"><span class="c"># 二代项目根</span>
+D:\Axiangmu\Snow Auto Register\
+├── core\                              <span class="keep">原有，不动</span>
+│   ├── base_mailbox.py                <span class="keep">邮箱接口（只消费）</span>
+│   ├── base_platform.py               <span class="keep">插件基类（只继承）</span>
+│   ├── secret_box.py                  <span class="keep">凭据加密（只调用）</span>
+│   └── email_domain_policy.py         <span class="mod">★ 扩展：加域名信誉表</span>
+│
+├── platforms\muse\
+│   ├── plugin.py                      <span class="mod">★ 改：supported_executors 加 web_api</span>
+│   ├── web_api_engine.py              <span class="new">★ 新增：适配器（唯一新代码入口）</span>
+│   ├── app_registration_engine.py     <span class="keep">原有，不动</span>
+│   ├── registration_engine.py         <span class="keep">原有，不动（兜底）</span>
+│   └── ... 其余 37 个文件             <span class="keep">原有，不动</span>
+│
+└── webflow\                           <span class="new">★ 新增目录：muselib 移植</span>
+    ├── __init__.py                    <span class="new">对外只暴露 register_and_activate()</span>
+    ├── config.py                      <span class="mod">改：路径指向二代根</span>
+    ├── session.py                     <span class="new">浏览器会话（profile 隔离 + fetch）</span>
+    ├── register.py                    <span class="new">五步注册</span>
+    ├── verify.py                      <span class="new">验证探测</span>
+    ├── activate.py                    <span class="new">激活</span>
+    ├── mailbridge.py                  <span class="new">把二代 mailbox 包成本模块需要的形状</span>
+    └── vendor\                        <span class="new">底层适配（envload / proxy 拼装）</span>
+</div>
+
+  <div class="note warn">
+    <b>为什么不把 muselib 直接塞进 <code>platforms/muse/</code>：</b>
+    那里已经有 40 个文件、5 万行代码。再加 10 个模块会让插件目录难以维护，
+    也会让 <code>manifest.json</code> 的插件边界变模糊。放项目根做独立包，
+    插件只留一个薄适配器，职责更清楚。
+  </div>
+
+  <h3>4.3 单号数据流</h3>
+  <div class="card">
+    <div class="body">
+      <div class="flow">
+        <div class="step"><div class="num">1</div><div class="c">
+          <div class="t">领邮箱</div>
+          <div class="m">二代 mail.get_email() → MailboxAccount</div>
+          <div class="d">复用二代的池（Microsoft / Apple / Luckmail），不用 mail.td</div>
+        </div></div>
+        <div class="step"><div class="num">2</div><div class="c">
+          <div class="t">拍基线</div>
+          <div class="m">二代 mail.get_current_ids(account) → set</div>
+          <div class="d">必须在发码之前 —— 顺序错了会表现为收码超时（我们踩过，50% 失败率）</div>
+        </div></div>
+        <div class="step"><div class="num">3</div><div class="c">
+          <div class="t">取代理</div>
+          <div class="m">config.proxy ← tasks.py 下发的 shifter 代理</div>
+          <div class="d">一个号一个 sid，粘性出口 IP，全程不漂移</div>
+        </div></div>
+        <div class="step"><div class="num">4</div><div class="c">
+          <div class="t">起浏览器</div>
+          <div class="m">launch_persistent_context(独立 profile 目录)</div>
+          <div class="d">真 Chrome，locale/timezone 跟随地区，注入反自动化脚本</div>
+        </div></div>
+        <div class="step"><div class="num">5</div><div class="c">
+          <div class="t">五步注册</div>
+          <div class="m">restart → login-options → send-otp → confirm-otp → register-completion</div>
+          <div class="d">每请求走 page.evaluate(fetch)，带 CSRF + waterfall-id</div>
+        </div></div>
+        <div class="step"><div class="num">6</div><div class="c">
+          <div class="t">验证探测</div>
+          <div class="m">GET /api/hatch/ccv-status + /age-verification/status</div>
+          <div class="d">REQUIRED 就早退，不跑激活，省 40 秒</div>
+        </div></div>
+        <div class="step"><div class="num">7</div><div class="c">
+          <div class="t">激活</div>
+          <div class="m">/access 点条款 → 等候名单 → 首页触发 vm/wake</div>
+          <div class="d">三条件达成：ccv=not_required + admitted + hasProvisionedVm=true</div>
+        </div></div>
+        <div class="step"><div class="num">8</div><div class="c">
+          <div class="t">落库</div>
+          <div class="m">构造二代 Account → registration_saved() 同事务写 attempt</div>
+          <div class="d">凭据进 secret_box 加密，不写明文 cookie 文件</div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s5">
+  <h2><span class="n">5</span>三个公共模块的对接点</h2>
+
+  <h3>5.1 邮箱：只消费二代的接口</h3>
+  <p><code>core/base_mailbox.py</code> 已经定义了完整契约，我们不需要自己建邮箱：</p>
+  <pre><div class="codetitle"><span class="tag">core/base_mailbox.py</span><span>现有接口</span></div><code>class BaseMailbox(ABC):
+    @abstractmethod
+    def get_email(self) -> MailboxAccount: ...
+
+    @abstractmethod
+    def wait_for_code(self, account, *, before_ids=None, timeout=..., ...) -> str: ...
+
+    @abstractmethod
+    def get_current_ids(self, account: MailboxAccount) -> set: ...
+
+    def set_account_status(self, account, status: str) -> None: ...   # 可选
+
+def resolve_mailbox_account(mailbox, email) -> MailboxAccount: ...</code></pre>
+
+  <p>我们需要的桥接（<code>webflow/mailbridge.py</code>）：</p>
+  <table>
+    <thead><tr><th>webflow 需要</th><th>用二代哪个方法实现</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">create() → 地址</td><td><code>mailbox.get_email()</code> 取 <code>.address</code></td></tr>
+      <tr><td class="mono">snapshot(addr) → 基线</td><td><code>mailbox.get_current_ids(account)</code></td></tr>
+      <tr><td class="mono">wait_code(addr, 150, snapshot)</td>
+        <td><code>mailbox.wait_for_code(account, before_ids=snapshot, timeout=150)</code></td></tr>
+      <tr><td class="mono">report(ok)</td><td><code>mailbox.set_account_status(account, 'used' / 'available')</code></td></tr>
+    </tbody>
+  </table>
+  <div class="note ok">
+    <b>收益：</b>接完之后邮箱这块完全交给二代。我们今天实测 mail.td 六个域名全被烧，
+    真实邮箱（Hotmail）能过 —— 二代手里有 Microsoft Reader，正好解决这个瓶颈。
+  </div>
+
+  <h3>5.2 代理：复用下发的 proxy_url</h3>
+  <pre><div class="codetitle"><span class="tag">services/tasks.py</span><span>现有</span></div><code>_shifter_proxy_url = _shifter_base_proxy_url   # 统一从这里取
+...
+return _shifter_proxy_url</code></pre>
+  <p>适配器直接读 <code>self.config.proxy</code>，不自己拼代理 URL，不改 <code>.env</code> 里的网关。</p>
+  <div class="note bad">
+    <b>要修的既有问题：</b><code>.env</code> 里现在写的是
+    <code>syd.p.shifter.io</code> —— 这个网关我们今天实测<b>不通</b>，
+    正确网关是 <code>p.shifter.io</code>。这个跟接入无关，但会直接导致连不上。
+  </div>
+
+  <h3>5.3 账号管理：构造 Account 交给 registration_saved</h3>
+  <pre><div class="codetitle"><span class="tag">core/base_platform.py</span><span>数据结构</span></div><code>@dataclass
+class Account:
+    platform: str
+    email: str
+    password: str
+    user_id: str = ""
+    region: str = ""
+    token: str = ""
+    status: AccountStatus = AccountStatus.REGISTERED
+    trial_end_time: int = 0
+    extra: dict = field(default_factory=dict)
+
+class AccountStatus(str, Enum):
+    WAITLISTED = "waitlisted"
+    AGE_VERIFICATION_REQUIRED = "age_verification_required"
+    REGISTERED = "registered"
+    TRIAL = "trial"
+    SUBSCRIBED = "subscribed"
+    EXPIRED = "expired"
+    INVALID = "invalid"</code></pre>
+  <p>适配器把 muselib 的结果翻译成上面这个结构，<code>extra</code> 里放辅助信息
+  （profile 名、出口 IP、验证描述、耗时），凭据交给 <code>secret_box</code>。</p>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s6">
+  <h2><span class="n">6</span>状态映射表</h2>
+
+  <p>muselib 的判定结果 → 二代 <code>AccountStatus</code>：</p>
+
+  <table>
+    <thead><tr><th>muselib 结果</th><th>判定条件</th><th>映射到 AccountStatus</th><th>是否算可用</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="mono">usable</td>
+        <td><code>ccv=not_required</code> + <code>admitted</code> + <code>vm=true</code></td>
+        <td><span class="b ok">REGISTERED</span></td><td>是</td>
+      </tr>
+      <tr>
+        <td class="mono">waitlisted</td>
+        <td><code>waitlistStatus=waitlisted</code></td>
+        <td><span class="b info">WAITLISTED</span></td><td>否（待准入）</td>
+      </tr>
+      <tr>
+        <td class="mono">ccv_required</td>
+        <td><code>age-verification.state=REQUIRED</code></td>
+        <td><span class="b warn">AGE_VERIFICATION_REQUIRED</span></td><td>否（要实名）</td>
+      </tr>
+      <tr>
+        <td class="mono">register_403</td>
+        <td><code>type=registrationBlocked</code></td>
+        <td><span class="b bad">不落库</span>，抛 <code>NonRetryableRegisterError</code></td>
+        <td>否（不重试建号）</td>
+      </tr>
+      <tr>
+        <td class="mono">otp_timeout</td>
+        <td>150 秒内没收到码</td>
+        <td><span class="b bad">不落库</span>，可重试</td><td>否</td>
+      </tr>
+      <tr>
+        <td class="mono">err_*</td>
+        <td>异常</td>
+        <td><span class="b dim">不落库</span>，记 attempt 证据</td><td>否</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>对齐二代的既有约定：</b><code>registrationBlocked</code> 在二代里也明确标注为
+    <b>不重试建号</b>（<code>registration_engine.py</code> 里
+    <code>return False, "registrationBlocked", "…不重试建号"</code>）。
+    我们的适配器保持同样语义，避免批次引擎在死路上反复重试。
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s7">
+  <h2><span class="n">7</span>凭据存储：必须对齐二代的加密</h2>
+
+  <div class="note bad">
+    <b>这是接入里最容易踩坑的一处。</b>两边做法根本不同：
+  </div>
+
+  <table>
+    <thead><tr><th></th><th>muselib（我们的）</th><th>二代</th></tr></thead>
+    <tbody>
+      <tr><td>存什么</td><td>全量 cookie（含 <code>hatch_sess</code>）</td>
+        <td><code>CREDENTIAL_FIELDS</code>：<code>abra_access_token</code> /
+          <code>abra_user_id</code> / <code>frl_access_token</code> 等</td></tr>
+      <tr><td>怎么存</td><td>明文 JSON：<code>artifacts/cookies_*.json</code></td>
+        <td><code>secret_box.encrypt_json()</code> → <code>evidence_cipher</code> 字段</td></tr>
+      <tr><td>进不进 Account.token</td><td>不涉及</td>
+        <td><b>明确不写</b>（源码注释：不复制令牌到 Account.token）</td></tr>
+      <tr><td>密钥</td><td>无</td><td><code>.secrets/credential_key</code>（0600 权限）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.1 两个可选方案</h3>
+
+  <div class="card">
+    <header><span>方案 A（推荐）· 完全走二代加密</span><span class="r">安全一致</span></header>
+    <div class="body">
+      <ul class="tight">
+        <li>注册成功后，把 cookie 里的关键凭据（<code>hatch_sess</code>、
+          <code>hatch_native_auth_device</code>、<code>datr</code> 等）
+          整理成 dict</li>
+        <li>调用二代现成的 <code>append_evidence(attempt_id, record)</code>
+          → 内部 <code>secret_box.encrypt_json()</code> 写入
+          <code>evidence_cipher</code></li>
+        <li>不产出任何明文 cookie 文件</li>
+      </ul>
+      <p style="margin:10px 0 0"><b>优点：</b>与二代安全模型一致，备份/迁移规则统一。<br>
+      <b>代价：</b>账号复用时需要通过二代接口解密取 cookie（多一层）。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>方案 B · 加密主体 + 本地落盘副本</span><span class="r">便于调试</span></header>
+    <div class="body">
+      <ul class="tight">
+        <li>主体走方案 A 进 DB</li>
+        <li>同时在 <code>webflow\runs\</code> 下留一份<b>加密</b>的 cookie 副本，
+          密钥同 <code>.secrets/credential_key</code></li>
+        <li>明文副本一律不留</li>
+      </ul>
+      <p style="margin:10px 0 0"><b>优点：</b>调试和离线复现方便。<br>
+      <b>代价：</b>多一份需要一并保护的密文。</p>
+    </div>
+  </div>
+
+  <div class="note warn">
+    <b>不可接受的选项：</b>继续写明文 <code>cookies_*.json</code>。
+    一个批次几十个号的会话凭据明文散在磁盘上，与二代已有的
+    <code>secret_box</code> 设计直接冲突。
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s8">
+  <h2><span class="n">8</span>实施步骤</h2>
+
+  <div class="card">
+    <header><span>阶段一 · 骨架打通（不改任何既有文件）</span><span class="r">先证明能接上</span></header>
+    <div class="body">
+      <ol class="tight">
+        <li>建 <code>webflow\</code>，移植 muselib 六个模块
+          （session / register / verify / activate / config / vendor）</li>
+        <li><code>config.py</code> 路径改指向二代项目根；
+          <code>runs/</code> 目录隔离</li>
+        <li>写 <code>mailbridge.py</code>：把二代 <code>BaseMailbox</code>
+          包成 <code>create/snapshot/wait_code</code></li>
+        <li>写脚本级验证：不走插件，直接命令行跑通一个号
+          （用二代的邮箱 + 二代的代理）</li>
+      </ol>
+      <p style="margin:10px 0 0"><b>验收：</b>命令行能注册出 1 个号，且日志能看到
+      五步接口状态码。<b>此阶段零侵入。</b></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>阶段二 · 写适配器</span><span class="r">新文件，不动老代码</span></header>
+    <div class="body">
+      <ol class="tight">
+        <li>新建 <code>platforms\muse\web_api_engine.py</code></li>
+        <li>实现 <code>run(email=None) -> Account</code>：领邮箱 → 注册 → 探测 → 激活
+          → 构造 Account</li>
+        <li>实现状态映射（见第六章）与 <code>NonRetryableRegisterError</code> 抛出</li>
+        <li>接 <code>checkpoint()</code>：批次停止时能中断</li>
+      </ol>
+      <p style="margin:10px 0 0"><b>验收：</b>直接构造 <code>MuseWebApiEngine</code>
+      调用能返回正确 Account，三种状态（registered / waitlisted /
+      age_verification_required）都能命中。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>阶段三 · 挂进插件（唯一一处改老代码）</span><span class="r">3 行</span></header>
+    <div class="body">
+      <pre><div class="codetitle"><span class="tag">platforms/muse/plugin.py</span></div><code>supported_executors = ["headed", "headless", "protocol", "web_api"]   # +1
+
+def register(self, email=None, password=None) -> Account:
+    if self.config.executor_type == "web_api":                        # +2
+        from .web_api_engine import MuseWebApiEngine
+        return MuseWebApiEngine(self).run(email=email)
+    if self.config.executor_type == "protocol":
+        ...</code></pre>
+      <p style="margin:10px 0 0"><b>验收：</b>前端执行器下拉里出现 web_api；
+      通过 UI 建批次能选中它并跑通。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>阶段四 · 凭据与批次对齐</span><span class="r">按第七章方案</span></header>
+    <div class="body">
+      <ol class="tight">
+        <li>凭据走 <code>secret_box</code>，不落明文</li>
+        <li><code>registration_saved()</code> 钩子里把 attempt 与账号关联</li>
+        <li>批次停止/跳过时按二代约定保留邮箱状态，不误标 failed</li>
+      </ol>
+      <p style="margin:10px 0 0"><b>验收：</b>跑完一个 5 号批次，DB 里 attempt 有加密证据、
+      accounts 有记录、无明文 cookie 文件。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>阶段五 · 域名信誉回填</span><span class="r">补二代空白</span></header>
+    <div class="body">
+      <ol class="tight">
+        <li>把实测域名表做成数据：
+          <code>qabq.com</code> / <code>sugtbt.com</code> 可用后转废；
+          <code>end.tw</code> / <code>nqmo.com</code> / <code>uuf.me</code> /
+          <code>6n9.net</code> 已废</li>
+        <li>扩展 <code>core/email_domain_policy.py</code>：现有只校验"域名几级"，
+          增加信誉维度（可用/冷却中/已废 + 冷却时间）</li>
+        <li>注册失败 403 时自动标记该域名进冷却，下个号自动换</li>
+      </ol>
+      <p style="margin:10px 0 0"><b>验收：</b>连续注册时域名自动轮换，
+      日志能看到"域名 X 被拒，冷却 60 分钟"。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s9">
+  <h2><span class="n">9</span>风险与对策</h2>
+
+  <table>
+    <thead><tr><th>风险</th><th>影响</th><th>对策</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>凭据格式不对齐</b></td>
+        <td>账号存进去了但后续刷新/修复拿不到会话</td>
+        <td>阶段四先用 1 个号验证「存 → 读 → 用它访问」全链路</td>
+      </tr>
+      <tr>
+        <td><b>官网文案/接口变更</b></td>
+        <td>现有 headless 引擎崩；我们的接口驱动相对稳</td>
+        <td>保留两条腿；接口 403 与页面 blocked 分别识别，不互相污染</td>
+      </tr>
+      <tr>
+        <td><b>域名继续被烧</b></td>
+        <td>registrationBlocked 比例居高不下</td>
+        <td>阶段五的域名信誉 + 优先用二代真实邮箱池</td>
+      </tr>
+      <tr>
+        <td><b>实名墙（48% 现状）</b></td>
+        <td>建成但不可用，白占额度</td>
+        <td>验证探测早退，省时省量；这类号明确标 status，不混进可用池</td>
+      </tr>
+      <tr>
+        <td><b>profile 目录膨胀</b></td>
+        <td>浏览器 profile 每个几十 MB</td>
+        <td>成功入库后按策略清理；失败的可立即清</td>
+      </tr>
+      <tr>
+        <td><b>代理网关配置错</b></td>
+        <td>直接连不上</td>
+        <td>改 <code>.env</code> 的 <code>syd.</code> → <code>p.shifter.io</code></td>
+      </tr>
+      <tr>
+        <td><b>Playwright 线程限制</b></td>
+        <td>批次内并发报 greenlet error</td>
+        <td>沿用我们验证过的多子进程模型，或确认二代的 executor 本身是进程隔离</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s10">
+  <h2><span class="n">10</span>工作量估算</h2>
+
+  <table>
+    <thead><tr><th>阶段</th><th>内容</th><th>改动范围</th><th>估时</th></tr></thead>
+    <tbody>
+      <tr><td>一</td><td>webflow 骨架 + 邮箱桥接 + 命令行跑通</td>
+        <td>纯新增</td><td class="num">1.5 天</td></tr>
+      <tr><td>二</td><td>web_api_engine 适配器</td>
+        <td>纯新增</td><td class="num">1 天</td></tr>
+      <tr><td>三</td><td>挂进 plugin.py</td>
+        <td>改 3 行</td><td class="num">0.5 天</td></tr>
+      <tr><td>四</td><td>凭据加密 + 批次钩子对齐</td>
+        <td>新增文件内</td><td class="num">1 天</td></tr>
+      <tr><td>五</td><td>域名信誉模块</td>
+        <td>改 1 个既有文件</td><td class="num">0.5 天</td></tr>
+      <tr><td colspan="3"><b>合计（不含联调排错）</b></td>
+        <td class="num"><b>4.5 天</b></td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>改动面很小：</b>全程只改一个既有文件（<code>plugin.py</code> 三行）
+    加一个可选扩展（<code>email_domain_policy.py</code>），
+    其余全是新增。<b>失败了随时可以摘掉，不影响二代现有能力。</b>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════ -->
+<section id="s11">
+  <h2><span class="n">11</span>需要你决策的三件事</h2>
+
+  <div class="card">
+    <header><span>① 凭据怎么存</span></header>
+    <div class="body">
+      <p><b>A（推荐）</b>完全走二代 <code>secret_box</code>，不落任何明文文件。</p>
+      <p><b>B</b>加密进 DB + 另存一份加密副本便于调试。</p>
+      <p class="muted" style="margin:0">两个都安全，区别只在调试便利性。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>② 邮箱用哪边</span></header>
+    <div class="body">
+      <p><b>A（推荐）</b>用二代邮箱池（Microsoft Reader / Apple / Luckmail）。</p>
+      <p><b>B</b>保留 mail.td 作为补充 —— 但今天实测 6 个域名全被烧，不建议。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <header><span>③ 代理网关要不要改</span></header>
+    <div class="body">
+      <p><code>.env</code> 里现在是 <code>syd.p.shifter.io</code>，
+      实测不通；正确是 <code>p.shifter.io</code>。</p>
+      <p class="muted" style="margin:0">这个跟接入无关，但不改就一条号都跑不出来。</p>
+    </div>
+  </div>
+
+  <div class="note ok">
+    三条定了我就按阶段一开工。<b>阶段一完全不碰二代任何既有文件</b>，
+    跑通一个号再往下走。
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

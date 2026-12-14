@@ -9,7 +9,6 @@ ART = os.path.join(PROJECT, 'artifacts')
 PROFILES = os.path.join(ART, 'profiles')
 RESULT_FILE = os.path.join(ART, 'hk_accounts.json')
 COOKIE_DIR = ART
-POOL_FILE = os.path.join(PROJECT, 'invite_pool.json')
 
 # 让 web/ 下的旧模块（邮箱、代理）能被 import
 if WEB not in sys.path:
@@ -22,15 +21,11 @@ envload.load()
 REGION = 'HK'          # 默认地区，可被 Sess(region=...) 覆盖
 
 # 地区 → 语言 / 时区（代理国家码用小写）
+# 只保留实际跑过的两个地区。香港是主力（注册成功且免实名），
+# 美国跑过（register 200 但强制实名），留作对照。
 REGION_META = {
     'hk': ('HK', 'zh-HK', 'Asia/Hong_Kong'),
     'us': ('US', 'en-US', 'America/New_York'),
-    'sg': ('SG', 'en-SG', 'Asia/Singapore'),
-    'jp': ('JP', 'ja-JP', 'Asia/Tokyo'),
-    'tw': ('TW', 'zh-TW', 'Asia/Taipei'),
-    'uk': ('GB', 'en-GB', 'Europe/London'),
-    'ca': ('CA', 'en-CA', 'America/Toronto'),
-    'au': ('AU', 'en-AU', 'Australia/Sydney'),
 }
 
 
