@@ -596,6 +596,59 @@ def cmd_invite_one(arch, code, region='hk', out=None):
 
 
 # ════════════════════════════════════════════════════════════════════
+#  domains —— 邮箱域名状态
+# ════════════════════════════════════════════════════════════════════
+
+def cmd_domains():
+    """看邮箱域名的可用 / 冷却状态。
+
+    状态含义：
+      可用     没被拒过，或冷却已到期，下次建箱会优先用它
+      冷却中   建号被拒（403）后进冷却，冷却期内不会再被选中
+    冷却时长由 muselib/mail.py 的 DEAD_COOLDOWN 控制（默认 3600 秒）。
+    """
+    import time
+    from muselib import mail as MB
+
+    state = MB._load()
+    alive, cooling = MB.candidates()
+    now = time.time()
+
+    log('=' * 78)
+    log('邮箱域名状态')
+    log('=' * 78)
+    log(f'  {"域名":<16}{"成功":<6}{"失败":<6}{"状态":<10}说明')
+    log('  ' + '-' * 72)
+
+    env = os.environ.get('MAILTD_DOMAINS') or ''
+    pool = ([d.strip() for d in env.split(',') if d.strip()]
+            or list(MB.KNOWN_DOMAINS))
+
+    for d in pool:
+        s = state.get(d) or {}
+        du = s.get('dead_until', 0) or 0
+        oks = s.get('oks', 0)
+        fails = s.get('fails', 0)
+        if du > now:
+            left = int((du - now) / 60) + 1
+            st, note = '冷却中', f'还剩 {left} 分钟'
+        elif fails and not oks:
+            st, note = '可用', '未成功过，但冷却已到期'
+        elif oks:
+            st, note = '可用', f'成功过 {oks} 次'
+        else:
+            st, note = '未使用', '—'
+        log(f'  {d:<16}{oks:<6}{fails:<6}{st:<10}{note}')
+
+    log('')
+    log(f'  当前会优先使用：{alive[0] if alive else "（无，全部冷却中）"}')
+    log(f'  冷却中的域名：{", ".join(cooling) if cooling else "（无）"}')
+    log(f'  冷却时长：{MB.DEAD_COOLDOWN // 60} 分钟')
+    log(f'  状态文件：{MB.DOMAIN_FILE}')
+    return 0
+
+
+# ════════════════════════════════════════════════════════════════════
 #  入口
 # ════════════════════════════════════════════════════════════════════
 
@@ -626,6 +679,7 @@ def main():
     p_act.add_argument('--region', default='hk')
 
     sub.add_parser('board', help='结果总览')
+    sub.add_parser('domains', help='邮箱域名：可用 / 冷却状态')
 
     p_inv = sub.add_parser('invite', help='邀请码：取码 / 兑换 / 刷满 / 码池')
     inv_sub = p_inv.add_subparsers(dest='inv')
@@ -663,6 +717,8 @@ def main():
         return cmd_activate(a.profile, a.region)
     elif a.cmd == 'board':
         M.board()
+    elif a.cmd == 'domains':
+        return cmd_domains()
     elif a.cmd == 'invite':
         if a.inv == 'code':
             return cmd_invite_code(a.profile, a.region)
