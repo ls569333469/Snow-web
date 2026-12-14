@@ -7,8 +7,10 @@ import json
 import os
 import re
 import time
+import uuid
 
-from .config import (ART, PROFILES, LOC, TZ, UA, log, ensure_dirs)
+from .config import (ART, PROFILES, LOC, TZ, UA, log, ensure_dirs,
+                     region_meta)
 from .mail import Mailbox
 from .proxy import new_proxy, pw_proxy
 
@@ -51,6 +53,9 @@ class Sess:
 
     def __init__(self, pw, tag='acct', headless=True, profile=None,
                  proxy=None, region='hk', ttl=2400):
+        cc, self.loc, self.tz = region_meta(region)
+        self.region = (region or 'hk').lower()
+        self.region_code = cc
         self.pw = pw
         self.tag = tag
         self.headless = headless
@@ -60,10 +65,15 @@ class Sess:
         self.email = ''
         if proxy:
             self.proxy, self.sid, self.ip = proxy, '', '?'
+        elif self.region == 'direct':
+            # 直连：用本机出口 IP（中国），实测免实名
+            self.proxy, self.sid, self.ip = None, 'direct', 'local'
         else:
-            self.proxy, self.sid, self.ip = new_proxy(region, ttl)
+            self.proxy, self.sid, self.ip = new_proxy(self.region, ttl)
         self.ctx = None
         self.page = None
+        # 会话级请求追踪 id，官方前端每个请求都带
+        self.waterfall = str(uuid.uuid4())
 
     # ── 生命周期 ──
     def open(self, goto=True, tries=3):
@@ -72,13 +82,16 @@ class Sess:
         last = None
         for i in range(tries):
             try:
+                kw = {}
+                if self.proxy:
+                    kw['proxy'] = pw_proxy(self.proxy)
                 self.ctx = self.pw.chromium.launch_persistent_context(
                     self.profile, channel='chrome', headless=self.headless,
-                    proxy=pw_proxy(self.proxy), user_agent=UA,
+                    user_agent=UA, **kw,
                     viewport={'width': 1366, 'height': 900},
-                    locale=LOC, timezone_id=TZ,
+                    locale=self.loc, timezone_id=self.tz,
                     args=['--disable-blink-features=AutomationControlled',
-                          f'--lang={LOC}'])
+                          f'--lang={self.loc}'])
                 break
             except Exception as e:
                 last = e
@@ -140,7 +153,8 @@ class Sess:
 
     # ── 请求 ──
     def do(self, method, path, body=None, entry='login_home'):
-        h = {'X-Hatch-Caa-Reg-Entry-Point': entry}
+        h = {'X-Hatch-Caa-Reg-Entry-Point': entry,
+             'X-Hatch-Waterfall-Id': self.waterfall}
         csrf = self.csrf()
         if csrf:
             h['X-Hatch-CSRF-Token'] = csrf

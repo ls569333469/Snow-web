@@ -55,16 +55,11 @@ def inventory():
                 arch.append({'profile': f[len('cookies_'):-len('.json')],
                              'email': d.get('email') or '',
                              'full': bool(d.get('cookies_full'))})
-    cap = sum(int(r.get('max_uses') or 30) for r in pool
-              if r.get('status') == 'available')
-    used = sum(int(r.get('use_count') or 0) for r in pool)
-
     return {
         'usable': len(ok),
         'accounts': len(rows),
         'archives': len(arch),
         'codes': len(pool),
-        'quota_left': max(0, cap - used),
         'usable_list': [{'email': r.get('email'), 'profile': r.get('profile'),
                          'ip': r.get('ip')} for r in ok][-60:],
         'archive_list': arch[-60:],
@@ -150,15 +145,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == '/api/flow/start':
             try:
-                obj = (body.get('objective') or 'register').strip()
                 target = int(body.get('target') or 1)
                 workers = int(body.get('workers') or 5)
                 opts = body.get('options') or {}
-                if obj == 'invite' and not opts.get('profiles'):
-                    inv = inventory()
-                    opts['profiles'] = [a['profile']
-                                        for a in inv['archive_list']]
-                ENGINE.start(obj, target, workers, opts)
+                opts.pop('collect_codes', None)
+                ENGINE.start(target, workers=workers, options=opts)
                 return self._json({'ok': True})
             except Exception as e:
                 return self._json({'ok': False, 'error': str(e)}, 400)

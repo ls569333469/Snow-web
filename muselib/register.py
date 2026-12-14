@@ -15,6 +15,11 @@ from .config import (REGION, DOB, FIRST, LAST, OTP_WAIT,
                      CONFIRM_RETRIES, log)
 
 
+def _rg(s):
+    """取会话的地区码，没有就用默认。"""
+    return getattr(s, 'region_code', None) or REGION
+
+
 def register_only(s, addr=None):
     """四步注册。返回 dict：ok / stage / email / tos / ccv / has_sess"""
     r = {'ok': False, 'stage': '', 'email': '', 'tos': '', 'ccv': '',
@@ -23,6 +28,7 @@ def register_only(s, addr=None):
     # ── 邮箱 ──
     if not addr:
         addr = s.mail.create()
+    r['mail_domain'] = addr.split('@')[-1] if addr else ''
     if not addr:
         r['stage'] = 'mail_create_failed'
         return r
@@ -37,10 +43,20 @@ def register_only(s, addr=None):
         r['stage'] = f'restart_{st}'
         return r
 
+    # 官方前端在发码前会做一次通行密钥探测；跳过它会导致后续流程
+    # 状态机不完整，表现为 register-completion 被 403 阻断。
+    st2, t2 = s.do('POST', '/api/auth/native/login-options', {})
+    po = ''
+    try:
+        po = (json.loads(t2) or {}).get('registration_state') or ''
+    except Exception:
+        pass
+    log(f'  [1b] login-options [{st2}] state={po}')
+
     # ── ② 快照 + send-otp ──
     sn = s.mail.snapshot(addr)
     st, t = s.do('POST', '/api/auth/native/send-otp',
-                 {'contact_point': addr, 'region': REGION})
+                 {'contact_point': addr, 'region': _rg(s)})
     log(f'  [2] send-otp [{st}]  （基线 {len(sn)} 封）')
     if st not in (200, 201):
         r['stage'] = f'send_otp_{st}'
@@ -52,7 +68,7 @@ def register_only(s, addr=None):
         log('      没收到，重发')
         sn = s.mail.snapshot(addr)
         s.do('POST', '/api/auth/native/send-otp',
-             {'contact_point': addr, 'region': REGION})
+             {'contact_point': addr, 'region': _rg(s)})
         code = s.mail.wait_code(addr, OTP_WAIT, sn)
     log(f'  [3] 收到码 {code}')
     if not code:
@@ -82,7 +98,7 @@ def register_only(s, addr=None):
             time.sleep(3)
             sn = s.mail.snapshot(addr)
             s.do('POST', '/api/auth/native/send-otp',
-                 {'contact_point': addr, 'region': REGION})
+                 {'contact_point': addr, 'region': _rg(s)})
             c2 = s.mail.wait_code(addr, OTP_WAIT, sn)
             if not c2:
                 break
@@ -105,6 +121,9 @@ def register_only(s, addr=None):
     if st != 200:
         log(f'      {(t or "")[:150]}')
         r['stage'] = f'register_{st}'
+        # 建号被拒基本是邮箱域名信誉问题 → 该域名进冷却，下个号换域名
+        if st == 403:
+            s.mail.report(False)
         return r
 
     # ── 记账：登录凭证就是 cookie ──
@@ -114,6 +133,7 @@ def register_only(s, addr=None):
     log(f'  cookie {len(ck)} 个  hatch_sess={"有" if r["has_sess"] else "无"}')
     r['ok'] = True
     r['stage'] = 'registered'
+    s.mail.report(True)
 
     # ── 立刻探测是否需要实名验证（需要就别再跑激活，省 40 秒）──
     from . import verify as V

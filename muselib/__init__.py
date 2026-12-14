@@ -1,35 +1,34 @@
-"""muselib —— Muse 香港通道核心库。
+"""muselib —— Muse 自动注册流水线核心库。
 
-五阶段流水线：
-    config    常量与路径
-    mail      邮箱（包装 web/mailtd_adapter）
-    proxy     代理（包装 web/region_batch_har）
-    session   会话：一个号 = 一个 profile + 一个 IP
-    register  Stage 2 注册
-    activate  Stage 3 激活
-    invite    Stage 4 邀请
-    store     Stage 5 记账
+一条线，六个环节：
 
-所有动作只在这里实现一次，其它脚本一律 import 本包。
+    mail       邮箱：建箱、快照、收码（带域名轮换与废域冷却）
+    proxy      代理：一个号一个 sid，粘性出口 IP
+    session    会话：一个号一个 Chrome profile，请求走浏览器网络栈
+    register   注册：restart → login-options → send-otp → confirm-otp
+                      → register-completion
+    verify     验证探测：判断这个号是否需要实名（决定要不要继续激活）
+    activate   激活：条款 / 等候名单 / 虚拟机唤醒
+    store      记账：账号记录、cookie 全量存档
+    flow       流水线引擎：给目标数字，自动补位到凑够或预算耗尽
+
+除此之外的能力（登录老号、邀请兑换、cookie 恢复）已移除，
+只保留这一条注册线。
 """
-from .config import (ART, PROFILES, RESULT_FILE, POOL_FILE, REGION, LOC, TZ,
-                     UA, DOB, FIRST, LAST, log)
+from .config import (ART, PROFILES, RESULT_FILE, REGION, LOC, TZ,
+                     UA, DOB, FIRST, LAST, log, region_meta)
 from .session import Sess
 from .register import register_only
-from .login import login_only
-from . import restore as RS
-from . import batch
 from .activate import activate
-from .invite import invite_state, invite_code, invite_redeem, Pool
 from . import verify
 from .store import save_result, save_cookies, load_results, board
 
 __all__ = [
-    'ART', 'PROFILES', 'RESULT_FILE', 'POOL_FILE', 'REGION', 'LOC', 'TZ',
-    'UA', 'DOB', 'FIRST', 'LAST', 'log',
+    'ART', 'PROFILES', 'RESULT_FILE', 'REGION', 'LOC', 'TZ',
+    'UA', 'DOB', 'FIRST', 'LAST', 'log', 'region_meta',
     'Sess',
-    'register_only', 'login_only',
+    'register_only',
     'activate',
-    'invite_state', 'invite_code', 'invite_redeem', 'Pool',
-    'save_result', 'save_cookies', 'load_results', 'board', 'verify',
+    'verify',
+    'save_result', 'save_cookies', 'load_results', 'board',
 ]

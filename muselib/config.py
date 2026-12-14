@@ -19,7 +19,25 @@ import envload  # noqa: E402
 envload.load()
 
 # ── 地区与身份 ──
-REGION = 'HK'
+REGION = 'HK'          # 默认地区，可被 Sess(region=...) 覆盖
+
+# 地区 → 语言 / 时区（代理国家码用小写）
+REGION_META = {
+    'hk': ('HK', 'zh-HK', 'Asia/Hong_Kong'),
+    'us': ('US', 'en-US', 'America/New_York'),
+    'sg': ('SG', 'en-SG', 'Asia/Singapore'),
+    'jp': ('JP', 'ja-JP', 'Asia/Tokyo'),
+    'tw': ('TW', 'zh-TW', 'Asia/Taipei'),
+    'uk': ('GB', 'en-GB', 'Europe/London'),
+    'ca': ('CA', 'en-CA', 'America/Toronto'),
+    'au': ('AU', 'en-AU', 'Australia/Sydney'),
+}
+
+
+def region_meta(cc):
+    """返回 (国家码大写, 语言, 时区)。未知地区按美国处理。"""
+    return REGION_META.get((cc or 'hk').lower(), REGION_META['us'])
+
 LOC = 'zh-HK'
 TZ = 'Asia/Hong_Kong'
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '

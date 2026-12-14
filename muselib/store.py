@@ -72,6 +72,7 @@ def save_cookies(sess, extra=None):
         payload = {
             'email': sess.email,
             'profile': name,
+            'region': getattr(sess, 'region', ''),
             'ip': sess.ip,
             'state': sess.state() if sess.ctx else {},
             'cookies': sess.cookies(),
@@ -116,15 +117,16 @@ def board(show=40):
         log('  还没有账号记录')
         return
 
-    log(f'  {"邮箱":<24}{"ccv":<14}{"验证要求":<18}{"profile":<26}结果')
+    log(f'  {"地区":<4}{"邮箱":<24}{"ccv":<14}{"验证要求":<16}{"profile":<30}结果')
     for r in rows[-show:]:
         mark = '★' if r.get('ok') else ' '
         vd = r.get('verify_desc') or ''
         if len(vd) > 17:
             vd = vd[:16] + '…'
-        log(f' {mark}{r.get("email", "")[:23]:<24}'
-            f'{r.get("ccv", ""):<14}{vd:<18}'
-            f'{r.get("profile", "")[:25]:<26}'
+        log(f' {mark}{str(r.get("region") or "?"):<4}'
+            f'{r.get("email", "")[:23]:<24}'
+            f'{r.get("ccv", ""):<14}{vd:<16}'
+            f'{r.get("profile", "")[:29]:<30}'
             f'{"可用" if r.get("ok") else r.get("stage", "")}')
 
     ok = sum(1 for r in rows if r.get('ok'))
