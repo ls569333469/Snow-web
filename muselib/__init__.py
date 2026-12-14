@@ -21,7 +21,8 @@ from .session import Sess
 from .register import register_only
 from .activate import activate
 from . import verify
-from .invite import invite_state, invite_code, invite_redeem, Pool
+from .invite import (invite_state, invite_code, invite_redeem,
+                     redeem_entry, Pool)
 from .store import save_result, save_cookies, load_results, board
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     'register_only',
     'activate',
     'verify',
-    'invite_state', 'invite_code', 'invite_redeem', 'Pool',
+    'invite_state', 'invite_code', 'invite_redeem', 'redeem_entry',
+    'Pool',
     'save_result', 'save_cookies', 'load_results', 'board',
 ]

@@ -177,6 +177,11 @@ ts                时间戳</code></pre>
         python muse.py invite redeem --profile &lt;名&gt; CODE
         python muse.py invite board</code></pre>
 <p><strong>三个能力：取本号专属码、兑换指定码、维护码池。</strong></p>
+<p><strong>官方规则（本工具的实现依据）：</strong></p>
+<p>邀请分三步，不能混：分享邀请 → 对方加入 → 兑换邀请码。 打开邀请链接不等于兑换成功，也不等于奖励到账。</p>
+<p>` 兑换路径 手机 App：Settings &gt; Redeem token            仅加入后 48 小时内 网页版  ：Settings &gt; General &gt; Usage &gt; Redeem invite code 前提是该账号有兑换入口</p>
+<p>关键区分 有 Invite 按钮 ≠ 有兑换入口（两者资格分开） 兑换成功后入口消失（含其它设备） Confidential VM 无邀请与兑换入口，只在 Secure VM 提供</p>
+<p>失败原因（以兑换页显示为准，处理中不算成功） 邀请码无效 / 已用完 / 已被撤销 / 账号已经兑换过 / 兑换窗口已过期 / 尝试次数过多 / 临时失败 `</p>
 <p><strong>接口与已验证规则：</strong></p>
 <pre><code>GET  /api/hatch/invite                200 = 活号，返回 invite_state
 POST /api/hatch/invite                取本号码（max_uses=30）
@@ -196,7 +201,7 @@ python muse.py invite accounts      列出可用于刷邀请的账号</code></pr
 <p><strong>候选账号来自 <code>artifacts/cookies_*.json</code></strong>：要求账号可用（<code>ok=True</code>）且 存档里含 <code>hatch_sess</code>。会话通过注入 cookie 复活，不依赖 profile 目录。</p>
 <p><strong>兑换账本</strong> <code>artifacts/invite_ledger.json</code> 记录「哪个号兑过哪个码」， <code>fill</code> 会跳过已兑过的组合。</p>
 <p><strong>重要约束：</strong> 一个账号只能绑定一个码。刷满 30 次需要 30 个从未兑换过的账号， 复用账号刷不出来（实测：3 个兑过 A 码的号去兑全新 B 码，全部 already_redeemed）。</p>
-<p><strong>前置条件：</strong> 账号必须已激活。未激活时上述接口一律 403。</p>
+<p><strong>前置条件：</strong> ① 账号必须已激活（未激活时上述接口一律 403） ② 账号必须还有兑换入口：页面字段 inviteCodeEntryAvailable 为 	rue 实测该字段为 alse 表示已兑换过（入口消失），再兑会 lready_redeemed 本工具在兑换前先查这个字段，没有入口直接跳过</p>
 <p><strong>验收标准：</strong> 取码能入池；兑换能正确区分成功与 <code>invalid</code>；码池能显示额度与状态。</p>
 <p><strong>状态：</strong> 已实现。<strong>未验证：</strong> 一个账号能兑几个码、同码重复兑换、失败是否扣额度。</p>
 <hr>

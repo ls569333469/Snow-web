@@ -441,6 +441,14 @@ def _redeem_once(arch, code, region='hk', idx=0, total=0):
         if not s.usable(st):
             return {'ok': False, 'reason': 'not_usable', 'email': s.email,
                     'arch': arch}
+        # 官方规则：有 Invite 按钮 ≠ 有兑换入口，两者资格分开。
+        # 兑换前先看页面里的 inviteCodeEntryAvailable。
+        ent = M.redeem_entry(s)
+        if not ent['available']:
+            log('    [%d/%d] %-28s 无兑换入口（inviteCodeEntryAvailable=%s）'
+                % (idx, total, (s.email or '')[:28], ent['raw_flag']))
+            return {'ok': False, 'reason': 'no_redeem_entry',
+                    'email': s.email, 'arch': arch}
         r = M.invite_redeem(s, code)
         log('    [%d/%d] %-28s ok=%-5s reason=%s'
             % (idx, total, s.email[:28], r['ok'], r['reason'] or '—'))

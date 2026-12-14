@@ -40,6 +40,33 @@ def invite_state(s):
     return out
 
 
+def redeem_entry(s):
+    """兑换入口是否可用。
+
+    官方规则（2026-12-14）：
+      网页版路径是 Settings > General > Usage > Redeem invite code，
+      前提是「这个账号有兑换入口」。
+      能看到 Invite 按钮不代表能兑换 —— 两者资格是分开的。
+      Confidential VM 没有邀请按钮，也没有兑换入口（只在 Secure VM 提供）。
+
+    页面内嵌字段 inviteCodeEntryAvailable 就是这个入口的开关。
+    """
+    st = s.state()
+    flag = st.get('inviteCodeEntryAvailable')
+    vm = st.get('hasProvisionedVm')
+    out = {'available': (str(flag).lower() == 'true'),
+           'raw_flag': flag, 'has_vm': vm, 'state': st}
+    return out
+
+
+def redeem_window(s):
+    """兑换时间窗是否可能已过（加入后 48 小时）。
+
+    页面没有直接给加入时间，只能从账号记录推断；这里只做提示，不做硬拦截。
+    """
+    return {'note': '官方规则：加入 Muse 后 48 小时内可兑换'}
+
+
 def invite_code(s):
     """取本号专属邀请码。返回 code / max_uses / use_count。"""
     st, t = s.do('POST', '/api/hatch/invite', {})
