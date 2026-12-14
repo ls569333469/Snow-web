@@ -438,9 +438,15 @@ def _redeem_once(arch, code, region='hk', idx=0, total=0):
         return {'ok': False, 'reason': 'no_session', 'email': '', 'arch': arch}
     try:
         st = s.state()
-        if not s.usable(st):
-            return {'ok': False, 'reason': 'not_usable', 'email': s.email,
-                    'arch': arch}
+        # 兑换不要求三条件全达成：候补号（waitlisted）也可能有兑换入口，
+        # 兑成功也许能把状态顶上去。这里只拦「要实名」和「未激活」两种。
+        if st.get('ccvStatus') != 'not_required':
+            return {'ok': False, 'reason': 'ccv_required',
+                    'email': s.email, 'arch': arch}
+        if st.get('isTosAccepted') != 'true' and \
+                st.get('waitlistStatus') in (None, 'null', ''):
+            return {'ok': False, 'reason': 'not_activated',
+                    'email': s.email, 'arch': arch}
         # 官方规则：有 Invite 按钮 ≠ 有兑换入口，两者资格分开。
         # 兑换前先看页面里的 inviteCodeEntryAvailable。
         ent = M.redeem_entry(s)
