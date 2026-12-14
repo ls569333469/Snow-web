@@ -1,0 +1,22 @@
+activate 补「加入等候名单」，并记录香港 IP 的双向结论
+
+发现：Muse 对未开放地区的账号，/access 页面显示
+  Muse isn't available in your country or region yet
+  并给一个 Join waitlist 按钮。
+不点它，waitlistStatus 一直是 null，激活流程走不下去。
+
+改动：
+  · activate.py 在点条款之前先点「加入等候名单」（中英文 + waitlist 关键词）
+  · 条款按钮正则补 Continue / Confirm
+
+实测（用 VPN 的香港家宽节点 119.237.242.101）：
+  register 200            建号成功
+  点 Join waitlist        waitlistStatus 从 null 变 waitlisted
+  但拿不到 admitted，且没有条款页 → 该节点被判为未开放地区
+
+对照结论：
+  Shifter 香港住宅    register 403，但属于支持地区（早上的号 admitted + VM 就绪）
+  VPN 香港家宽节点    register 200，但属于未开放地区（只能进候补）
+
+即：能建号的节点不给准入，能准入的节点不给建号。
+下一步逐个试 VPN 里其它港区节点，找同时满足两个条件的。

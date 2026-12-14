@@ -20,12 +20,29 @@ def accept_tos(s, tries=3):
     st = s.state()
     log(f'  [6] /access → {s.url_path()}  {st}')
 
+    # 先处理「加入等候名单」：
+    # Muse 对未开放地区的账号显示
+    #   "Muse isn't available in your country or region yet"
+    # 并给一个 Join waitlist 按钮；不点它就一直是 waitlistStatus=null。
+    for _ in range(3):
+        if st.get('waitlistStatus') not in (None, 'null', ''):
+            break
+        txt = s.click_text(r'Join waitlist|加入等候名單|加入等候名单|'
+                           r'waitlist|等候名单|等候名單')
+        if not txt:
+            break
+        log(f'      点「{txt}」（加入等候名单）')
+        s.page.wait_for_timeout(8000)
+        st = s.state()
+        log(f'      → {st}')
+
     if st.get('isTosAccepted') == 'true':
         log('      TOS 已接受')
         return st
 
     for i in range(tries):
-        txt = s.click_text(r'繼續|继续|continue|accept|agree|確認|确认')
+        txt = s.click_text(r'繼續|继续|continue|Continue|accept|agree|'
+                           r'確認|确认|Confirm')
         if not txt:
             log(f'      没有可点的推进按钮: '
                 f'{[b["txt"] for b in s.buttons()[:6]]}')
