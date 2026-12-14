@@ -24,11 +24,14 @@ python muse.py run --target 10 --workers 5 --region hk
 ## 命令
 
 ```
-doctor                      环境自检
-run --target N              自动跑到凑够 N 个可用号
-register --count 1          单号注册
-activate --profile <名>     续做激活
-board                       结果总览
+doctor                        环境自检
+run --target N                自动跑到凑够 N 个可用号
+register --count 1            单号注册
+activate --profile <名>       续做激活
+board                         结果总览
+invite code   --profile <名>  取本号专属邀请码并入池
+invite redeem --profile <名> CODE   兑换指定邀请码
+invite board                  看码池
 ```
 
 `run` 参数：`--target` 数量 / `--workers` 并发 / `--region` 地区 / `--budget` 尝试上限

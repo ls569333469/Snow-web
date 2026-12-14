@@ -244,6 +244,86 @@ def cmd_activate(profile, region='hk'):
 
 
 # ════════════════════════════════════════════════════════════════════
+#  invite —— 邀请码
+# ════════════════════════════════════════════════════════════════════
+
+def _open_profile(profile, region='hk'):
+    """打开已有 profile 的会话（复用存档 cookie）。"""
+    p = os.path.join(M.PROFILES, profile)
+    if not os.path.isdir(p):
+        log(f'  profile 不存在: {p}')
+        return None, None
+    pw = sync_playwright().start()
+    s = M.Sess(pw, tag=profile, headless=True, profile=p, region=region)
+    s.open()
+    return s, pw
+
+
+def cmd_invite_code(profile, region='hk'):
+    """取本号专属邀请码，并入池。"""
+    s, pw = _open_profile(profile, region)
+    if not s:
+        return 1
+    try:
+        st = M.invite_state(s)
+        log(f'  活号判定 GET /api/hatch/invite [{st["status"]}] '
+            f'invite_state={st["state"] or "—"}')
+        if st['status'] == 403:
+            log('  ✗ 未激活的账号不能取码')
+            return 1
+        ic = M.invite_code(s)
+        log(f'  取码 POST /api/hatch/invite [{ic["status"]}] '
+            f'code={ic["code"] or "—"} '
+            f'{ic["use_count"]}/{ic["max_uses"]}')
+        if ic['code']:
+            M.Pool().add(ic['code'], owner=s.email or profile,
+                         max_uses=ic['max_uses'] or 30)
+            log(f'  ✅ 已入池：{ic["code"]}')
+        return 0
+    finally:
+        s.close()
+        pw.stop()
+
+
+def cmd_invite_redeem(profile, code, region='hk'):
+    """用某个账号兑换指定邀请码。"""
+    s, pw = _open_profile(profile, region)
+    if not s:
+        return 1
+    try:
+        r = M.invite_redeem(s, code.strip().upper())
+        log(f'  兑换 POST /api/hatch/invite-code/redeem [{r["status"]}] '
+            f'ok={r["ok"]} reason={r["reason"] or "—"} '
+            f'waitlist={r["waitlist"] or "—"}')
+        # 兑换结果回写码池
+        try:
+            M.Pool().finish(code.strip().upper(), r['ok'], r['reason'])
+        except Exception:
+            pass
+        log(f'  {"✅ 兑换成功" if r["ok"] else "✗ 兑换未成功"}')
+        return 0 if r['ok'] else 2
+    finally:
+        s.close()
+        pw.stop()
+
+
+def cmd_invite_board():
+    """看码池。"""
+    st = M.Pool().stats()
+    log('=' * 90)
+    log('邀请码池')
+    log('=' * 90)
+    log(f'  共 {st["total"]} 个码，可用 {st["available"]} 个，'
+        f'剩余额度 {st["remaining"]} 次')
+    log('')
+    for r in M.Pool().rows():
+        log(f'  {r.get("code","?"):<10} '
+            f'{r.get("use_count",0)}/{r.get("max_uses",30):<4} '
+            f'{r.get("status","?"):<12} {r.get("owner","")}')
+    return 0
+
+
+# ════════════════════════════════════════════════════════════════════
 #  入口
 # ════════════════════════════════════════════════════════════════════
 
@@ -275,6 +355,17 @@ def main():
 
     sub.add_parser('board', help='结果总览')
 
+    p_inv = sub.add_parser('invite', help='邀请码：取码 / 兑换 / 码池')
+    inv_sub = p_inv.add_subparsers(dest='inv')
+    p_ic = inv_sub.add_parser('code', help='取本号专属邀请码并入池')
+    p_ic.add_argument('--profile', required=True)
+    p_ic.add_argument('--region', default='hk')
+    p_ir = inv_sub.add_parser('redeem', help='用某账号兑换指定邀请码')
+    p_ir.add_argument('--profile', required=True)
+    p_ir.add_argument('code', help='邀请码')
+    p_ir.add_argument('--region', default='hk')
+    inv_sub.add_parser('board', help='看码池')
+
     a = ap.parse_args()
 
     if a.cmd == 'doctor':
@@ -288,6 +379,14 @@ def main():
         return cmd_activate(a.profile, a.region)
     elif a.cmd == 'board':
         M.board()
+    elif a.cmd == 'invite':
+        if a.inv == 'code':
+            return cmd_invite_code(a.profile, a.region)
+        if a.inv == 'redeem':
+            return cmd_invite_redeem(a.profile, a.code, a.region)
+        if a.inv == 'board':
+            return cmd_invite_board()
+        p_inv.print_help()
     else:
         ap.print_help()
     return 0
