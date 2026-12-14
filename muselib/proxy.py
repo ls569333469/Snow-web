@@ -12,12 +12,17 @@ from region_batch_har import (  # noqa: E402
     proxy_for, new_sid, pw_proxy, ip_via,
 )
 
-def ip_check(proxy_url, timeout=25):
-    """查代理出口 IP。用 requests（本机 curl_cffi 的 SSL 已损坏）。"""
+def ip_check(proxy_url=None, timeout=25):
+    """查出口 IP。proxy_url 为 None 时走系统网络查真实出口。
+
+    注意：本机若有 TUN 网卡（如 VPN 的 Meta Tunnel），
+    proxy_url=None 查到的也是 VPN 出口，不是家宽 IP。
+    """
     import requests
     import urllib3
     urllib3.disable_warnings()
-    px = {'http': proxy_url, 'https': proxy_url}
+    px = ({'http': proxy_url, 'https': proxy_url}
+          if proxy_url else None)
     sources = [
         ('https://api.ipify.org?format=json', 'ip'),
         ('https://api64.ipify.org?format=json', 'ip'),

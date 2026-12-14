@@ -649,6 +649,227 @@ def cmd_domains():
 
 
 # ════════════════════════════════════════════════════════════════════
+#  manual —— 真实邮箱：发码 / 凭验证码完成注册
+# ════════════════════════════════════════════════════════════════════
+#
+# 真实邮箱拿不到验证码（在用户手上），所以拆成两步：
+#
+#   python muse.py manual send --email X          发码，记住 profile 与代理
+#   python muse.py manual finish --code 123456    用同一 profile、同一代理完成
+#
+# 三条隔离保证：
+#   ① 一个号一个 profile 目录（launch_persistent_context 独立 user_data_dir）
+#   ② 一个号一个代理 sid（新建 sid，对应一个粘性出口 IP）
+#   ③ 建号阶段 IP 不变 —— 发码时的代理 URL 存进状态文件，完成阶段原样复用
+#
+# 第 ③ 条是必须的：实测过重开 profile 换 IP 会让服务端作废验证码（返回 400）。
+
+MANUAL_STATE = os.path.join(M.ART, 'manual_state.json')
+
+
+def _manual_load():
+    try:
+        return json.load(open(MANUAL_STATE, encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def _manual_save(d):
+    try:
+        os.makedirs(M.ART, exist_ok=True)
+        json.dump(d, open(MANUAL_STATE, 'w', encoding='utf-8'),
+                  ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def cmd_manual_send(email, region='hk'):
+    """发验证码。建立独立 profile 与独立代理，并把两者记下来。"""
+    email = (email or '').strip()
+    if '@' not in email:
+        log('  邮箱格式不对')
+        return 1
+
+    pw = sync_playwright().start()
+    tag = 'manual_%s_%s' % (region, time.strftime('%Y%m%d_%H%M%S'))
+    s = M.Sess(pw, tag=tag, headless=True, region=region)
+    try:
+        log('=' * 90)
+        log('  发码   邮箱 %s   地区 %s' % (email, region))
+        log('=' * 90)
+        s.open()
+        s.email = email
+        log(f'  profile = {os.path.basename(s.profile)}   ← 独立目录')
+        log(f'  代理 sid = {s.sid}                        ← 独立 sid')
+        log(f'  出口 IP  = {s.ip}                          ← 全程固定这个 IP')
+
+        st, _ = s.do('POST', '/api/auth/native/restart', {})
+        log(f'  [1] restart [{st}]')
+        if st not in (200, 201):
+            log('  ✗ restart 失败')
+            return 1
+
+        st, _ = s.do('POST', '/api/auth/native/login-options', {})
+        log(f'  [2] login-options [{st}]')
+
+        st, t = s.do('POST', '/api/auth/native/send-otp',
+                     {'contact_point': email,
+                      'region': getattr(s, 'region_code', 'HK')})
+        log(f'  [3] send-otp [{st}]  {(t or "")[:160]}')
+        if st not in (200, 201):
+            log('  ✗ 发码失败')
+            return 1
+
+        _manual_save({
+            'email': email,
+            'profile': os.path.basename(s.profile),
+            'region': region,
+            'proxy': s.proxy,          # ← 建号阶段必须复用这条
+            'sid': s.sid,
+            'ip': s.ip,
+            'waterfall': getattr(s, 'waterfall', ''),
+            'sent_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        })
+        log('')
+        log('  ✅ 验证码已发出')
+        log('')
+        log('  拿到码后执行：')
+        log('    python muse.py manual finish --code <验证码>')
+        log('')
+        log('  ⚠ 完成阶段会自动复用上面这条代理（同一出口 IP），'
+            '不要中途换 IP')
+        return 0
+    finally:
+        s.close()
+        pw.stop()
+
+
+def cmd_manual_finish(code, region_override=None):
+    """用同一个 profile + 同一条代理，凭验证码完成建号并激活。"""
+    info = _manual_load()
+    prof = info.get('profile')
+    email = info.get('email') or ''
+    region = region_override or info.get('region') or 'hk'
+    proxy = info.get('proxy')
+    ip0 = info.get('ip') or '?'
+
+    if not prof:
+        log('  没有待完成的账号，先跑 manual send')
+        return 1
+    p = os.path.join(M.PROFILES, prof)
+    if not os.path.isdir(p):
+        log(f'  profile 目录不存在: {p}')
+        return 1
+    code = str(code or '').strip()
+    if not code:
+        log('  没给验证码')
+        return 1
+
+    log('=' * 90)
+    log('  完成建号   邮箱 %s' % email)
+    log('=' * 90)
+    log(f'  profile  = {prof}')
+    log(f'  代理     = {"复用发码那条" if proxy else "（新建，IP 会变！）"}')
+
+    pw = sync_playwright().start()
+    s = M.Sess(pw, tag=prof, headless=True, profile=p, region=region,
+               proxy=proxy)
+    try:
+        s.open()
+        s.email = email
+        log(f'  发码时 IP = {ip0}')
+        log(f'  现在 IP   = {s.ip or "未查到"}')
+        if not s.ip or s.ip in ('?', 'local'):
+            log('  IP 一致   = 无法确认（没查到出口 IP，本次不能保证同一 IP）')
+        elif s.ip == ip0:
+            log('  IP 一致   = True   ✅ 全程同一出口 IP')
+        else:
+            log(f'  IP 一致   = False  ⚠ IP 变了，验证码大概率失效')
+
+        # ① confirm-otp（400 是瞬时的，允许重试；但不重发码，码在用户手上）
+        ctos, state = '', None
+        for i in range(3):
+            if i:
+                time.sleep(3)
+            st, t = s.do('POST', '/api/auth/native/confirm-otp',
+                         {'otp_code': code, 'remember_device': True,
+                          'supports_muse_link_transparency': True,
+                          'security_key_related_origins': True})
+            j = {}
+            try:
+                j = json.loads(t)
+            except Exception:
+                pass
+            state = j.get('registration_state')
+            ctos = (j.get('tos') or {}).get('content_version') or ctos
+            log(f'  [4] confirm [{st}] state={state}  {(t or "")[:100]}')
+            if state == 'completion_required':
+                break
+            if st not in (400, 429):
+                break
+
+        if state != 'completion_required' or not ctos:
+            log('  ✗ 验证未通过（码过期？IP 变了？）')
+            return 1
+
+        # ② 建号
+        st, t = s.do('POST', '/api/auth/native/register-completion',
+                     {'date_of_birth': M.DOB, 'first_name': M.FIRST,
+                      'last_name': M.LAST, 'tos_content_version': ctos,
+                      'remember_device': True})
+        log(f'  [5] register [{st}]  {(t or "")[:160]}')
+
+        res = {'email': email, 'profile': prof, 'region': region,
+               'ip': ip0, 'ok': False, 'stage': '', 'has_sess': False,
+               'cookie_count': 0, 'ccv': '', 'verify_required': False,
+               'verify_desc': '', 'mail_domain': email.split('@')[-1],
+               'ts': time.strftime('%Y%m%d_%H%M%S')}
+
+        if st != 200:
+            res['stage'] = f'register_{st}'
+            log('  ✗ 建号失败')
+            M.save_result(res)
+            M.save_cookies(s)
+            return 2
+
+        ck = s.cookies()
+        res['has_sess'] = 'hatch_sess' in ck
+        res['cookie_count'] = len(ck)
+        log(f'  cookie {len(ck)} 个  hatch_sess='
+            f'{"有" if res["has_sess"] else "无"}')
+
+        # ③ 验证探测
+        v = M.verify.probe(s)
+        res.update({'ccv': v['ccv'], 'verify_state': v['state'],
+                    'verify_methods': v['methods'],
+                    'verify_required': v['required'],
+                    'verify_desc': M.verify.describe(v)})
+        log(f'  [6] 验证要求: {M.verify.describe(v)}')
+
+        # ④ 激活（不需要实名才做）
+        if not v['required']:
+            ar = M.activate(s)
+            stt = s.state()
+            res.update({'waitlist': ar.get('waitlist', ''),
+                        'vm': ar.get('vm', '')})
+            res['ok'] = s.usable(stt)
+            log(f'  [7] 激活后状态 {stt}')
+            log(f'  {"★ 完全可用" if res['ok'] else "⚠ 未完成"}')
+        else:
+            log('  → 需实名，跳过激活')
+
+        M.save_result(res)
+        M.save_cookies(s)
+        _manual_save({})          # 清掉待完成状态
+        log('')
+        log(f'  结果 ok={res["ok"]} stage={res["stage"] or "registered"}')
+        return 0 if res['ok'] else 2
+    finally:
+        s.close()
+        pw.stop()
+
+
+# ════════════════════════════════════════════════════════════════════
 #  入口
 # ════════════════════════════════════════════════════════════════════
 
@@ -680,6 +901,15 @@ def main():
 
     sub.add_parser('board', help='结果总览')
     sub.add_parser('domains', help='邮箱域名：可用 / 冷却状态')
+    p_man = sub.add_parser('manual', help='真实邮箱：发码 / 凭码完成注册')
+    man_sub = p_man.add_subparsers(dest='man')
+    p_ms = man_sub.add_parser('send', help='发验证码，记住 profile 与代理')
+    p_ms.add_argument('--email', required=True)
+    p_ms.add_argument('--region', default='hk')
+    p_mf = man_sub.add_parser('finish', help='用同一 profile 与代理完成建号')
+    p_mf.add_argument('--code', required=True)
+    p_mf.add_argument('--region', default=None)
+    man_sub.add_parser('state', help='看待完成的账号状态')
 
     p_inv = sub.add_parser('invite', help='邀请码：取码 / 兑换 / 刷满 / 码池')
     inv_sub = p_inv.add_subparsers(dest='inv')
@@ -719,6 +949,17 @@ def main():
         M.board()
     elif a.cmd == 'domains':
         return cmd_domains()
+    elif a.cmd == 'manual':
+        if a.man == 'send':
+            return cmd_manual_send(a.email, a.region)
+        if a.man == 'finish':
+            return cmd_manual_finish(a.code, a.region)
+        if a.man == 'state':
+            st = _manual_load()
+            log(json.dumps(st, ensure_ascii=False, indent=2)
+                if st else '  没有待完成的账号')
+            return 0
+        p_man.print_help()
     elif a.cmd == 'invite':
         if a.inv == 'code':
             return cmd_invite_code(a.profile, a.region)

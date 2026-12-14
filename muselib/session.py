@@ -63,8 +63,12 @@ class Sess:
         self.profile = profile or os.path.join(
             PROFILES, f'{tag}_{time.strftime("%Y%m%d_%H%M%S")}')
         self.email = ''
-        if proxy:
-            self.proxy, self.sid, self.ip = proxy, '', '?'
+        if self.region == 'direct':
+            # 直连：不挂代理，用本机出口 IP。仅用于诊断「是不是代理 IP 的问题」
+            self.proxy, self.sid, self.ip = None, 'system', None
+        elif proxy:
+            # 外部传入代理：sid 未知，出口 IP 待查（open() 时查真实值）
+            self.proxy, self.sid, self.ip = proxy, '', None
         else:
             self.proxy, self.sid, self.ip = new_proxy(self.region, ttl)
         self.ctx = None
@@ -80,15 +84,21 @@ class Sess:
         for i in range(tries):
             try:
                 kw = {}
+                launch_args = [
+                    '--disable-blink-features=AutomationControlled',
+                    f'--lang={self.loc}']
                 if self.proxy:
                     kw['proxy'] = pw_proxy(self.proxy)
+                else:
+                    # 未指定代理时必须显式关掉代理，否则 Chrome 会继承本机
+                    # 系统代理（如 127.0.0.1:7900），出口就不是本机了
+                    launch_args.append('--no-proxy-server')
                 self.ctx = self.pw.chromium.launch_persistent_context(
                     self.profile, channel='chrome', headless=self.headless,
                     user_agent=UA, **kw,
                     viewport={'width': 1366, 'height': 900},
                     locale=self.loc, timezone_id=self.tz,
-                    args=['--disable-blink-features=AutomationControlled',
-                          f'--lang={self.loc}'])
+                    args=launch_args)
                 break
             except Exception as e:
                 last = e
@@ -104,8 +114,16 @@ class Sess:
         self.page.set_default_timeout(45000)
         if goto:
             self.goto_home()
+        if self.ip in (None, '?', ''):
+            try:
+                from .proxy import ip_check
+                real = ip_check(self.proxy)
+                if real:
+                    self.ip = real
+            except Exception:
+                pass
         log(f'    profile = {os.path.basename(self.profile)}')
-        log(f'    出口 IP = {self.ip}')
+        log(f'    出口 IP = {self.ip or "未查到"}')
         return self
 
     def goto_home(self, tries=3):
