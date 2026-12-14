@@ -15,7 +15,7 @@
 除此之外的能力（登录老号、邀请兑换、cookie 恢复）已移除，
 只保留这一条注册线。
 """
-from .config import (ART, PROFILES, RESULT_FILE, REGION, LOC, TZ,
+from .config import (ART, PROFILES, RESULT_FILE, POOL_FILE, REGION, LOC, TZ,
                      UA, DOB, FIRST, LAST, log, region_meta)
 from .session import Sess
 from .register import register_only
@@ -24,7 +24,7 @@ from . import verify
 from .store import save_result, save_cookies, load_results, board
 
 __all__ = [
-    'ART', 'PROFILES', 'RESULT_FILE', 'REGION', 'LOC', 'TZ',
+    'ART', 'PROFILES', 'RESULT_FILE', 'POOL_FILE', 'REGION', 'LOC', 'TZ',
     'UA', 'DOB', 'FIRST', 'LAST', 'log', 'region_meta',
     'Sess',
     'register_only',
