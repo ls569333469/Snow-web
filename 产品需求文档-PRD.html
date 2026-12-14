@@ -187,6 +187,15 @@ POST /api/hatch/invite-code/redeem    兑换，按 success 字段判定</code></
 ④ 兑换成功 → success:true, redemptionStatus:redeemed, waitlistStatus:admitted
 ⑤ 兑换不改变账号状态
 ⑥ 兑换时间窗：加入后 48 小时内在设置里兑换，双方各得 10 亿点数</code></pre>
+<p><strong>两种刷法：</strong></p>
+<pre><code>python muse.py invite fill CODE --limit 30 --workers 1
+    --workers 1   一个一个刷：顺序开号，每个号兑一次
+    --workers N   并发刷：N 个子进程同时兑
+
+python muse.py invite accounts      列出可用于刷邀请的账号</code></pre>
+<p><strong>候选账号来自 <code>artifacts/cookies_*.json</code></strong>：要求账号可用（<code>ok=True</code>）且 存档里含 <code>hatch_sess</code>。会话通过注入 cookie 复活，不依赖 profile 目录。</p>
+<p><strong>兑换账本</strong> <code>artifacts/invite_ledger.json</code> 记录「哪个号兑过哪个码」， <code>fill</code> 会跳过已兑过的组合。</p>
+<p><strong>重要约束：</strong> 一个账号只能绑定一个码。刷满 30 次需要 30 个从未兑换过的账号， 复用账号刷不出来（实测：3 个兑过 A 码的号去兑全新 B 码，全部 already_redeemed）。</p>
 <p><strong>前置条件：</strong> 账号必须已激活。未激活时上述接口一律 403。</p>
 <p><strong>验收标准：</strong> 取码能入池；兑换能正确区分成功与 <code>invalid</code>；码池能显示额度与状态。</p>
 <p><strong>状态：</strong> 已实现。<strong>未验证：</strong> 一个账号能兑几个码、同码重复兑换、失败是否扣额度。</p>

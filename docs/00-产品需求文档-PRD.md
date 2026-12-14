@@ -291,6 +291,25 @@ POST /api/hatch/invite-code/redeem    兑换，按 success 字段判定
 ⑥ 兑换时间窗：加入后 48 小时内在设置里兑换，双方各得 10 亿点数
 ```
 
+**两种刷法：**
+
+```
+python muse.py invite fill CODE --limit 30 --workers 1
+    --workers 1   一个一个刷：顺序开号，每个号兑一次
+    --workers N   并发刷：N 个子进程同时兑
+
+python muse.py invite accounts      列出可用于刷邀请的账号
+```
+
+**候选账号来自 `artifacts/cookies_*.json`**：要求账号可用（`ok=True`）且
+存档里含 `hatch_sess`。会话通过注入 cookie 复活，不依赖 profile 目录。
+
+**兑换账本** `artifacts/invite_ledger.json` 记录「哪个号兑过哪个码」，
+`fill` 会跳过已兑过的组合。
+
+**重要约束：** 一个账号只能绑定一个码。刷满 30 次需要 30 个从未兑换过的账号，
+复用账号刷不出来（实测：3 个兑过 A 码的号去兑全新 B 码，全部 already_redeemed）。
+
 **前置条件：** 账号必须已激活。未激活时上述接口一律 403。
 
 **验收标准：** 取码能入池；兑换能正确区分成功与 `invalid`；码池能显示额度与状态。

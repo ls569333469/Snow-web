@@ -22,6 +22,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+ENTRY = os.path.abspath(__file__)
+
 from playwright.sync_api import sync_playwright   # noqa: E402
 
 import muselib as M                              # noqa: E402
@@ -323,6 +325,268 @@ def cmd_invite_board():
     return 0
 
 
+
+# ── 兑换账本：记录哪些号兑过哪些码 ──────────────────────────
+# 用途：避免同一批任务反复消耗同一批号。
+# 实测：同一个号对同一个码可以兑第二次（返回 redeemed），
+#       但不同号会出现 invalid / already_redeemed，原因未确认，
+#       所以账本只用于跳过已兑过的组合，不做因果推断。
+LEDGER = os.path.join(M.ART, 'invite_ledger.json')
+
+
+def _ledger_load():
+    try:
+        return json.load(open(LEDGER, encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def _ledger_save(d):
+    try:
+        os.makedirs(M.ART, exist_ok=True)
+        json.dump(d, open(LEDGER, 'w', encoding='utf-8'),
+                  ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def _ledger_used(code, email):
+    d = _ledger_load()
+    return email in (d.get(code) or [])
+
+
+def _ledger_add(code, email):
+    d = _ledger_load()
+    lst = d.setdefault(code, [])
+    if email not in lst:
+        lst.append(email)
+    _ledger_save(d)
+
+
+# ── 刷邀请：两种模式 ─────────────────────────────────────────────
+
+def _fill_candidates():
+    """能拿来兑换的账号：可用 + 有带 hatch_sess 的 cookie 存档。
+
+    返回 [(email, 存档名)]，按存档时间倒序。
+    """
+    import glob
+    rows = M.load_results()
+    ok_emails = set()
+    for r in rows:
+        if r.get('ok') and r.get('email'):
+            ok_emails.add(r['email'])
+    out, seen = [], set()
+    for f in sorted(glob.glob(os.path.join(M.ART, 'cookies_*.json')),
+                    reverse=True):
+        try:
+            d = json.load(open(f, encoding='utf-8'))
+        except Exception:
+            continue
+        em = (d.get('email') or '').strip()
+        if not em or em not in ok_emails or em in seen:
+            continue
+        jar = d.get('cookies_full') or d.get('cookies') or []
+        names = {c.get('name') for c in jar if isinstance(c, dict)} \
+            if isinstance(jar, list) else set(jar)
+        if 'hatch_sess' not in names:
+            continue
+        seen.add(em)
+        out.append((em, os.path.basename(f)[len('cookies_'):-len('.json')]))
+    return out
+
+
+def cmd_invite_accounts():
+    """列出可以拿来刷邀请的账号。"""
+    cands = _fill_candidates()
+    log('=' * 90)
+    log('可用于兑换邀请的账号')
+    log('=' * 90)
+    log(f'  共 {len(cands)} 个（条件：可用 + cookie 存档含 hatch_sess）')
+    log('')
+    for i, (em, arch) in enumerate(cands, 1):
+        log(f'  {i:>2}. {em:<28} 存档 {arch}')
+    return 0
+
+
+def _revive_session(arch, region='hk'):
+    """从 cookie 存档复活一个会话。返回 (Sess, playwright) 或 (None, None)。"""
+    from muselib import restore as RS
+    data, path = RS.load_cookie_file(arch)
+    if not data:
+        log(f'    读不到存档 {arch}')
+        return None, None
+    jar = data.get('cookies_full') or data.get('cookies') or []
+    pw = sync_playwright().start()
+    s = M.Sess(pw, tag='rv_%s' % arch[-14:], headless=True, region=region)
+    s.open(goto=False)
+    n = RS.restore(s, jar)
+    s.email = data.get('email') or ''
+    try:
+        s.page.goto('https://muse.ai/', timeout=90000,
+                    wait_until='domcontentloaded')
+        s.page.wait_for_timeout(8000)
+    except Exception as e:
+        log(f'    开页失败 {type(e).__name__}')
+    return s, pw
+
+
+def _redeem_once(arch, code, region='hk', idx=0, total=0):
+    """用一个账号兑换一次。返回 dict。"""
+    s, pw = _revive_session(arch, region)
+    if not s:
+        return {'ok': False, 'reason': 'no_session', 'email': '', 'arch': arch}
+    try:
+        st = s.state()
+        if not s.usable(st):
+            return {'ok': False, 'reason': 'not_usable', 'email': s.email,
+                    'arch': arch}
+        r = M.invite_redeem(s, code)
+        log('    [%d/%d] %-28s ok=%-5s reason=%s'
+            % (idx, total, s.email[:28], r['ok'], r['reason'] or '—'))
+        # 账本：成功后记下，之后不再用这个号兑这个码
+        if r['ok']:
+            _ledger_add(code, s.email)
+        # 服务端兑换成功后，本地码池的 use_count 要跟着 +1
+        if r['ok']:
+            try:
+                pool = M.Pool()
+                rows = pool.load()
+                for row in rows:
+                    if row.get('code') == code:
+                        row['use_count'] = min(
+                            int(row.get('max_uses') or 30),
+                            int(row.get('use_count') or 0) + 1)
+                        row['last_result'] = 'fill ok'
+                        if row['use_count'] >= int(row.get('max_uses') or 30):
+                            row['status'] = 'exhausted'
+                        break
+                pool.save(rows)
+            except Exception:
+                pass
+        else:
+            # 失败只记录，不改码的状态 —— 已证实 invalid 是账号维度，
+            # 不能凭一次失败就把整批号都不能用了。
+            pass
+        return {'ok': r['ok'], 'reason': r['reason'], 'email': s.email,
+                'arch': arch, 'waitlist': r['waitlist']}
+    finally:
+        s.close()
+        pw.stop()
+
+
+def cmd_invite_fill(code, limit=30, workers=1, region='hk'):
+    """把某个邀请码刷到指定次数。
+
+    两种模式：
+      --workers 1   一个一个刷（顺序，每个号兑一次，稳）
+      --workers N   并发刷（N 个号同时兑，快）
+    """
+    code = (code or '').strip().upper()
+    if not code:
+        log('  没给邀请码')
+        return 1
+    cands = _fill_candidates()
+    log('=' * 90)
+    log(f'  刷邀请   码 {code}   目标 {limit} 次   '
+        f'并发 {workers}   候选账号 {len(cands)} 个')
+    log('=' * 90)
+    if not cands:
+        log('  ✗ 没有可用账号（需要：账号可用 + cookie 存档含 hatch_sess）')
+        return 1
+
+    # 排除已经对这个码兑过的账号（避免重复消耗）
+    fresh = [(em, a) for em, a in cands if not _ledger_used(code, em)]
+    skipped = len(cands) - len(fresh)
+    if skipped:
+        log(f'  ⚠ 跳过 {skipped} 个已对该码兑过的账号')
+    cands = fresh
+    if not cands:
+        log('  ✗ 没有还没兑过这个码的账号了')
+        return 1
+
+    need = min(limit, len(cands))
+    if need < limit:
+        log(f'  ⚠ 可用账号只有 {len(cands)} 个，最多刷 {need} 次')
+
+    done_ok = 0
+    failures = []
+
+    if workers <= 1:
+        # 模式一：一个一个刷
+        for i, (em, arch) in enumerate(cands[:need], 1):
+            r = _redeem_once(arch, code, region, i, need)
+            if r['ok']:
+                done_ok += 1
+            else:
+                failures.append(r)
+            log('    进度 %d/%d  成功 %d' % (i, need, done_ok))
+        else:
+            pass
+    else:
+        # 模式二：并发刷
+        import subprocess
+        import uuid
+        jobs = []
+        for em, arch in cands[:need]:
+            out = os.path.join(M.ART, 'invite_runs',
+                               'r%s.json' % uuid.uuid4().hex[:10])
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            cmd = [sys.executable, '-u', ENTRY, 'invite', 'one',
+                   '--archive', arch, '--code', code,
+                   '--region', region, '--out', out]
+            jobs.append((subprocess.Popen(cmd, cwd=os.path.dirname(ENTRY),
+                                          stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL), out, em))
+        pending = list(jobs)
+        while pending:
+            alive = []
+            for p, out, em in pending:
+                if p.poll() is not None:
+                    r = {}
+                    try:
+                        r = json.load(open(out, encoding='utf-8'))
+                    except Exception:
+                        pass
+                    if r.get('ok'):
+                        done_ok += 1
+                        log('    ✅ %s' % em)
+                    else:
+                        failures.append({'email': em,
+                                         'reason': r.get('reason') or 'unknown'})
+                        log('    ✗ %s  %s' % (em, r.get('reason') or 'unknown'))
+                else:
+                    alive.append((p, out, em))
+            pending = alive
+            if pending:
+                time.sleep(0.5)
+
+    log('')
+    log('=' * 90)
+    log(f'  完成：成功 {done_ok} 次，失败 {len(failures)} 次')
+    if failures:
+        from collections import Counter
+        c = Counter(f.get('reason') or 'unknown' for f in failures)
+        for k, n in c.most_common():
+            log(f'    {k}: {n}')
+    log('=' * 90)
+    return 0 if done_ok else 2
+
+
+def cmd_invite_one(arch, code, region='hk', out=None):
+    """单次兑换（供并发模式子进程调用）。"""
+    r = _redeem_once(arch, code, region)
+    if out:
+        try:
+            with open(out, 'w', encoding='utf-8') as f:
+                json.dump(r, f, ensure_ascii=False, default=str)
+        except Exception:
+            pass
+    else:
+        log('  %s' % r)
+    return 0 if r.get('ok') else 2
+
+
 # ════════════════════════════════════════════════════════════════════
 #  入口
 # ════════════════════════════════════════════════════════════════════
@@ -355,7 +619,7 @@ def main():
 
     sub.add_parser('board', help='结果总览')
 
-    p_inv = sub.add_parser('invite', help='邀请码：取码 / 兑换 / 码池')
+    p_inv = sub.add_parser('invite', help='邀请码：取码 / 兑换 / 刷满 / 码池')
     inv_sub = p_inv.add_subparsers(dest='inv')
     p_ic = inv_sub.add_parser('code', help='取本号专属邀请码并入池')
     p_ic.add_argument('--profile', required=True)
@@ -365,6 +629,18 @@ def main():
     p_ir.add_argument('code', help='邀请码')
     p_ir.add_argument('--region', default='hk')
     inv_sub.add_parser('board', help='看码池')
+    inv_sub.add_parser('accounts', help='列出可拿来刷邀请的账号')
+    p_if = inv_sub.add_parser('fill', help='把某个码刷到指定次数')
+    p_if.add_argument('code', help='邀请码')
+    p_if.add_argument('--limit', type=int, default=30, help='刷到几次（默认 30）')
+    p_if.add_argument('--workers', type=int, default=1,
+                      help='1=一个一个刷；>1=并发刷')
+    p_if.add_argument('--region', default='hk')
+    p_io = inv_sub.add_parser('one', help='单次兑换（并发模式内部调用）')
+    p_io.add_argument('--archive', required=True)
+    p_io.add_argument('--code', required=True)
+    p_io.add_argument('--region', default='hk')
+    p_io.add_argument('--out', default=None)
 
     a = ap.parse_args()
 
@@ -386,6 +662,12 @@ def main():
             return cmd_invite_redeem(a.profile, a.code, a.region)
         if a.inv == 'board':
             return cmd_invite_board()
+        if a.inv == 'accounts':
+            return cmd_invite_accounts()
+        if a.inv == 'fill':
+            return cmd_invite_fill(a.code, a.limit, a.workers, a.region)
+        if a.inv == 'one':
+            return cmd_invite_one(a.archive, a.code, a.region, a.out)
         p_inv.print_help()
     else:
         ap.print_help()
