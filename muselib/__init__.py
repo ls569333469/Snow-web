@@ -19,6 +19,7 @@ from .config import (ART, PROFILES, RESULT_FILE, POOL_FILE, REGION, LOC, TZ,
                      UA, DOB, FIRST, LAST, log, region_meta)
 from .session import Sess
 from .register import register_only
+from .register_ui import register_ui
 from .activate import activate
 from . import verify
 from .invite import (invite_state, invite_code, invite_redeem,
@@ -29,7 +30,7 @@ __all__ = [
     'ART', 'PROFILES', 'RESULT_FILE', 'POOL_FILE', 'REGION', 'LOC', 'TZ',
     'UA', 'DOB', 'FIRST', 'LAST', 'log', 'region_meta',
     'Sess',
-    'register_only',
+    'register_only', 'register_ui',
     'activate',
     'verify',
     'invite_state', 'invite_code', 'invite_redeem', 'redeem_entry',

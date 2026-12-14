@@ -101,7 +101,8 @@ def cmd_doctor(region='hk'):
 #  register —— 一个号
 # ════════════════════════════════════════════════════════════════════
 
-def register_one(idx=1, total=1, headless=True, out=None, region='hk'):
+def register_one(idx=1, total=1, headless=True, out=None, region='hk',
+                 mode='api'):
     """一个号：环境 → 注册 → 验证探测 → 激活 → 记账。"""
     pw = sync_playwright().start()
     s = None
@@ -110,7 +111,8 @@ def register_one(idx=1, total=1, headless=True, out=None, region='hk'):
            'vm': '', 'tos': '', 'has_sess': False, 'cookie_count': 0,
            'verify_state': '', 'verify_methods': [],
            'verify_required': False, 'verify_desc': '',
-           'mail_domain': '', 'ts': time.strftime('%Y%m%d_%H%M%S')}
+           'mail_domain': '', 'mode': mode,
+           'ts': time.strftime('%Y%m%d_%H%M%S')}
 
     def emit(x):
         if out:
@@ -134,7 +136,7 @@ def register_one(idx=1, total=1, headless=True, out=None, region='hk'):
         res['ip'] = s.ip
         res['profile'] = os.path.basename(s.profile)
 
-        rr = M.register_only(s)
+        rr = (M.register_ui(s) if mode == 'ui' else M.register_only(s))
         for k in ('email', 'stage', 'tos', 'has_sess', 'cookie_count',
                   'ccv', 'verify_state', 'verify_methods',
                   'verify_required', 'verify_desc', 'mail_domain'):
@@ -178,9 +180,11 @@ def register_one(idx=1, total=1, headless=True, out=None, region='hk'):
         pw.stop()
 
 
-def cmd_register(count=1, headless=True, out=None, region='hk'):
+def cmd_register(count=1, headless=True, out=None, region='hk',
+                 mode='api'):
     for i in range(1, count + 1):
-        register_one(i, count, headless=headless, out=out, region=region)
+        register_one(i, count, headless=headless, out=out, region=region,
+                     mode=mode)
     rows = M.load_results()
     ok_n = sum(1 for r in rows if r.get('ok'))
     log('')
@@ -900,6 +904,8 @@ def main():
     p_reg.add_argument('--headless', action='store_true', default=True)
     p_reg.add_argument('--headful', action='store_true')
     p_reg.add_argument('--out', default=None)
+    p_reg.add_argument('--mode', default='api', choices=['api', 'ui'],
+                       help='api=调接口（快）；ui=点真实界面（对照）')
 
     p_act = sub.add_parser('activate', help='续做激活')
     p_act.add_argument('--profile', required=True)
@@ -948,7 +954,7 @@ def main():
         cmd_run(a.target, a.workers, a.region, a.budget or None)
     elif a.cmd == 'register':
         cmd_register(a.count, headless=not a.headful, out=a.out,
-                     region=a.region)
+                     region=a.region, mode=getattr(a, 'mode', 'api'))
     elif a.cmd == 'activate':
         return cmd_activate(a.profile, a.region)
     elif a.cmd == 'board':
