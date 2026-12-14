@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muse 自动注册流水线</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-l">
+    <div class="mark">M</div>
+    <div>
+      <div class="h-title">Muse 自动注册流水线</div>
+      <div class="h-sub" id="h-sub">待启动</div>
+    </div>
+  </div>
+  <div class="hdr-r">
+    <span class="pill" id="h-clock">--:--:--</span>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- ① 目标设定 -->
+  <section class="card" id="setup">
+    <div class="card-h">
+      <h2>任务目标</h2>
+      <span class="hint" id="setup-hint">设好目标按启动，剩下的交给引擎</span>
+    </div>
+    <div class="setup-grid">
+      <div class="field">
+        <label>任务类型</label>
+        <select id="obj">
+          <option value="register">注册账号 · 凑够可用数量</option>
+          <option value="invite">完成邀请 · 用现有账号兑换</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>目标数量</label>
+        <input id="target" type="number" min="1" value="10">
+        <div class="fnote" id="target-note">要凑够 10 个可用账号</div>
+      </div>
+      <div class="field">
+        <label>并发路数</label>
+        <input id="workers" type="number" min="1" max="16" value="5">
+        <div class="fnote">每个号独立 profile 与出口 IP</div>
+      </div>
+      <div class="field" id="code-field" style="display:none">
+        <label>邀请码</label>
+        <input id="code" placeholder="ABC123">
+        <div class="fnote">用现有可用账号依次兑换</div>
+      </div>
+      <div class="field actions">
+        <button class="btn primary lg" id="btn-start">启动</button>
+      </div>
+    </div>
+
+    <div class="setup-extra" id="setup-extra">
+      <div class="inv-item"><span class="k">已有可用账号</span>
+        <span class="v" id="inv-usable">0</span></div>
+      <div class="inv-item"><span class="k">会话存档</span>
+        <span class="v" id="inv-arch">0</span></div>
+      <div class="inv-item"><span class="k">邀请码</span>
+        <span class="v" id="inv-codes">0</span></div>
+      <div class="inv-item"><span class="k">剩余额度</span>
+        <span class="v" id="inv-quota">0</span></div>
+    </div>
+  </section>
+
+  <!-- ② 运行面板 -->
+  <section class="card hidden" id="run">
+    <div class="card-h">
+      <h2>运行中</h2>
+      <div class="ctl">
+        <button class="btn sm" id="btn-pause">暂停</button>
+        <button class="btn sm danger" id="btn-stop">停止</button>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-top">
+        <div class="prog-num"><span id="p-cur">0</span>
+          <span class="prog-sep">/</span>
+          <span id="p-target">0</span></div>
+        <div class="prog-meta">
+          <span id="p-status" class="badge dim">idle</span>
+          <span id="p-speed" class="muted">—</span>
+          <span id="p-eta" class="muted">—</span>
+        </div>
+      </div>
+      <div class="progress-bar"><i id="p-bar" style="width:0%"></i></div>
+    </div>
+
+    <div class="funnel">
+      <div class="fn"><div class="fn-k">已尝试</div>
+        <div class="fn-v" id="s-attempts">0</div></div>
+      <div class="fn"><div class="fn-k">注册成功</div>
+        <div class="fn-v" id="s-registered">0</div></div>
+      <div class="fn ok"><div class="fn-k">可用</div>
+        <div class="fn-v" id="s-usable">0</div></div>
+      <div class="fn warn"><div class="fn-k">需实名</div>
+        <div class="fn-v" id="s-verify">0</div></div>
+      <div class="fn bad"><div class="fn-k">失败</div>
+        <div class="fn-v" id="s-failed">0</div></div>
+    </div>
+  </section>
+
+  <!-- ③ 事件流 + 产出 -->
+  <div class="cols">
+    <section class="card">
+      <div class="card-h">
+        <h2>执行记录</h2>
+        <span class="hint" id="ev-hint">按顺序出现的每一步</span>
+      </div>
+      <div class="events" id="events">
+        <div class="ev-empty">还没有开始。设好目标按「启动」。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <h2>产出</h2>
+        <span class="hint" id="prod-hint">可用账号与邀请码</span>
+      </div>
+      <div class="prod" id="prod">
+        <div class="ev-empty">暂无产出</div>
+      </div>
+    </section>
+  </div>
+
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

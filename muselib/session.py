@@ -66,16 +66,27 @@ class Sess:
         self.page = None
 
     # ── 生命周期 ──
-    def open(self, goto=True):
+    def open(self, goto=True, tries=3):
         ensure_dirs()
         os.makedirs(self.profile, exist_ok=True)
-        self.ctx = self.pw.chromium.launch_persistent_context(
-            self.profile, channel='chrome', headless=self.headless,
-            proxy=pw_proxy(self.proxy), user_agent=UA,
-            viewport={'width': 1366, 'height': 900},
-            locale=LOC, timezone_id=TZ,
-            args=['--disable-blink-features=AutomationControlled',
-                  f'--lang={LOC}'])
+        last = None
+        for i in range(tries):
+            try:
+                self.ctx = self.pw.chromium.launch_persistent_context(
+                    self.profile, channel='chrome', headless=self.headless,
+                    proxy=pw_proxy(self.proxy), user_agent=UA,
+                    viewport={'width': 1366, 'height': 900},
+                    locale=LOC, timezone_id=TZ,
+                    args=['--disable-blink-features=AutomationControlled',
+                          f'--lang={LOC}'])
+                break
+            except Exception as e:
+                last = e
+                log(f'    浏览器启动失败 {type(e).__name__}，'
+                    f'重试 {i + 1}/{tries}')
+                time.sleep(3 + i * 2)
+        if self.ctx is None:
+            raise last or RuntimeError('浏览器启动失败')
         self.ctx.add_init_script(
             "Object.defineProperty(navigator,'webdriver',{get:()=>undefined});")
         self.page = (self.ctx.pages[0] if self.ctx.pages
