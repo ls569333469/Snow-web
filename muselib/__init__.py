@@ -18,6 +18,7 @@ from .session import Sess
 from .register import register_only
 from .login import login_only
 from . import restore as RS
+from . import batch
 from .activate import activate
 from .invite import invite_state, invite_code, invite_redeem, Pool
 from . import verify

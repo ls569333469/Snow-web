@@ -18,6 +18,7 @@
     python muse.py invite board
 """
 import argparse
+import json
 import os
 import sys
 import time
@@ -160,8 +161,11 @@ def cmd_doctor():
 #  register
 # ════════════════════════════════════════════════════════════════════
 
-def register_one(idx, total, headless):
-    """一个号完整走完：环境 → 注册 → 激活 → 记账。"""
+def register_one(idx, total, headless, out=None):
+    """一个号完整走完：环境 → 注册 → 激活 → 记账。
+
+    out 给定时把结果写成 JSON（批量引擎靠它拿结构化结果）。
+    """
     pw = sync_playwright().start()
     s = None
     res = {'idx': idx, 'ok': False, 'stage': '', 'email': '', 'ip': '',
@@ -169,6 +173,19 @@ def register_one(idx, total, headless):
            'tos': '', 'has_sess': False, 'cookie_count': 0,
            'verify_state': '', 'verify_methods': [], 'verify_required': False,
            'verify_desc': '', 'ts': time.strftime('%Y%m%d_%H%M%S')}
+
+    def emit(x):
+        if out:
+            try:
+                with open(out, 'w', encoding='utf-8') as f:
+                    json.dump(x, f, ensure_ascii=False, indent=2,
+                              default=str)
+            except Exception as e:
+                log(f'  写结果文件失败 {type(e).__name__}: {str(e)[:120]}')
+                log(f'    字段类型: '
+                    f'{ {k: type(v).__name__ for k, v in x.items()} }')
+        return x
+
     try:
         tag = f'hk_{time.strftime("%Y%m%d_%H%M%S")}_{idx}'
         prof = os.path.join(M.PROFILES, tag)
@@ -188,17 +205,18 @@ def register_one(idx, total, headless):
         if not rr['ok']:
             M.save_result(res)
             M.save_cookies(s)
-            return res
+            return emit(res)
 
         # 需要实名验证：注册本身成功，激活无意义，直接记账
         if rr.get('verify_required'):
             res['stage'] = 'ccv_required'
             res['ok'] = False
-            log(f'  账号已注册，但{rr.get(verify_desc) or 需实名验证}')
+            desc = rr.get('verify_desc') or '需实名验证'
+            log(f'  账号已注册，但{desc}')
             n = M.save_result(res)
             M.save_cookies(s)
             log(f'  已写入结果（累计 {n} 条）')
-            return res
+            return emit(res)
 
         st = M.activate(s)
         res['ccv'] = st.get('ccvStatus', '')
@@ -216,27 +234,34 @@ def register_one(idx, total, headless):
         cp = M.save_cookies(s)
         log(f'  已写入结果（累计 {n} 条）'
             f'{"，cookie 已存" if cp else ""}')
-        return res
+        return emit(res)
     except Exception as e:
         res['stage'] = f'err:{type(e).__name__}'
         log(f'  异常 {type(e).__name__}: {str(e)[:120]}')
         M.save_result(res)
-        return res
+        return emit(res)
     finally:
         close(pw, s)
 
 
-def cmd_register(count, headless):
+def cmd_register(count, headless, out=None):
     ok = 0
     for i in range(1, count + 1):
-        r = register_one(i, count, headless)
+        r = register_one(i, count, headless, out=out)
         if r.get('ok'):
             ok += 1
         if i < count:
             log('\n  等 30s 再跑下一个…\n')
             time.sleep(30)
     log(f'\n  本轮可用 {ok}/{count}')
-    M.board()
+    if not out:
+        M.board()
+
+
+def cmd_batch(count, workers, headless, retries=0):
+    """批量注册：多子进程并行。"""
+    return M.batch.run(count, workers=workers, headless=headless,
+                       retries=retries)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -468,11 +493,22 @@ def main():
 
     sub.add_parser('doctor', help='环境自检')
 
-    p_reg = sub.add_parser('register', help='注册 N 个账号')
+    p_reg = sub.add_parser('register', help='注册 N 个账号（串行）')
     p_reg.add_argument('--count', type=int, default=1)
     p_reg.add_argument('--headless', action='store_true')
     p_reg.add_argument('--retries', type=int, default=0,
                        help='单个号失败后换 IP 重试次数')
+    p_reg.add_argument('--out', default=None,
+                       help='把结果写成 JSON（批量引擎用）')
+    p_reg.add_argument('--tag-idx', type=int, default=0,
+                       help='批量引擎传入的序号')
+
+    p_bat = sub.add_parser('batch', help='批量注册（多子进程并行）')
+    p_bat.add_argument('--count', type=int, required=True)
+    p_bat.add_argument('--workers', type=int, default=5)
+    p_bat.add_argument('--headless', action='store_true')
+    p_bat.add_argument('--retries', type=int, default=0)
+    p_bat.add_argument('--timeout', type=int, default=600)
 
     p_act = sub.add_parser('activate', help='给半成品续做激活')
     p_act.add_argument('--profile', required=True)
@@ -504,7 +540,10 @@ def main():
     if args.cmd == 'doctor':
         return cmd_doctor()
     if args.cmd == 'register':
-        return cmd_register(args.count, args.headless)
+        return cmd_register(args.count, args.headless, out=args.out)
+    if args.cmd == 'batch':
+        return cmd_batch(args.count, args.workers, args.headless,
+                         args.retries)
     if args.cmd == 'activate':
         return cmd_activate(args.profile)
     if args.cmd == 'verify':

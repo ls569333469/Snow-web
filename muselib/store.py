@@ -1,11 +1,20 @@
-"""Stage 5 · 记账：账号结果、cookie 存档、邀请码池索引。
+"""Stage 5 · 记账：账号结果、cookie 存档、报表。
 
-原则：先写文件，再做别的（截图之类的动作可能卡住，别把结果一起拖没）。
+cookie 存两份：
+  cookies        {名字: 值}          —— 给人工看、给快速注入用
+  cookies_full   [完整对象]          —— 含 domain / path / expires / httpOnly
+                                        恢复时以它为准，避免猜域
+
+会话 cookie（如 hatch_sess）没有 expires，Chrome 不写盘，所以注入时
+统一补一个远期有效期，保证跨进程可用。
 """
 import json
 import os
+import time
 
 from .config import ART, RESULT_FILE, log
+
+SESSION_TTL = 7 * 86400     # 会话 cookie 补的远期有效期
 
 
 def load_results():
@@ -30,13 +39,45 @@ def save_result(res):
     return len(rows)
 
 
+def _full_cookies(sess):
+    """取完整 cookie 对象，会话 cookie 补远期有效期。"""
+    out = []
+    try:
+        for c in sess.ctx.cookies():
+            item = {
+                'name': c.get('name'),
+                'value': c.get('value'),
+                'domain': c.get('domain'),
+                'path': c.get('path') or '/',
+                'secure': bool(c.get('secure')),
+                'httpOnly': bool(c.get('httpOnly')),
+            }
+            exp = c.get('expires')
+            # expires 为 -1 / 0 / 缺失 = 会话 cookie
+            if exp and float(exp) > 0:
+                item['expires'] = float(exp)
+            else:
+                item['expires'] = time.time() + SESSION_TTL
+            out.append(item)
+    except Exception:
+        pass
+    return out
+
+
 def save_cookies(sess, extra=None):
     """把会话 cookie 存成独立文件（登录凭证）。"""
     try:
         name = os.path.basename(sess.profile)
         p = os.path.join(ART, f'cookies_{name}.json')
-        payload = {'email': sess.email, 'profile': name, 'ip': sess.ip,
-                   'cookies': sess.cookies()}
+        payload = {
+            'email': sess.email,
+            'profile': name,
+            'ip': sess.ip,
+            'state': sess.state() if sess.ctx else {},
+            'cookies': sess.cookies(),
+            'cookies_full': _full_cookies(sess),
+            'saved_at': time.strftime('%Y-%m-%dT%H:%M:%S'),
+        }
         if extra:
             payload.update(extra)
         with open(p, 'w', encoding='utf-8') as f:
@@ -51,19 +92,32 @@ def load_cookies(profile_name):
     if not os.path.exists(p):
         return {}
     try:
-        return json.load(open(p, encoding='utf-8')).get('cookies') or {}
+        d = json.load(open(p, encoding='utf-8'))
+        return d.get('cookies_full') or d.get('cookies') or {}
     except Exception:
         return {}
 
 
-def board():
-    """一屏总览：所有账号状态 + 码池。"""
+def archive_names():
+    """所有 cookie 存档对应的 profile 名（用于批量盘点）。"""
+    out = []
+    if not os.path.isdir(ART):
+        return out
+    for f in os.listdir(ART):
+        if f.startswith('cookies_') and f.endswith('.json'):
+            out.append(f[len('cookies_'):-len('.json')])
+    return sorted(out)
+
+
+def board(show=40):
+    """一屏总览：所有账号状态 + 汇总。"""
     rows = load_results()
     if not rows:
         log('  还没有账号记录')
         return
+
     log(f'  {"邮箱":<24}{"ccv":<14}{"验证要求":<18}{"profile":<26}结果')
-    for r in rows:
+    for r in rows[-show:]:
         mark = '★' if r.get('ok') else ' '
         vd = r.get('verify_desc') or ''
         if len(vd) > 17:
@@ -72,6 +126,14 @@ def board():
             f'{r.get("ccv", ""):<14}{vd:<18}'
             f'{r.get("profile", "")[:25]:<26}'
             f'{"可用" if r.get("ok") else r.get("stage", "")}')
+
     ok = sum(1 for r in rows if r.get('ok'))
     needv = sum(1 for r in rows if r.get('verify_required'))
-    log(f'\n  合计 {len(rows)} 条：可用 {ok} 个，需实名验证 {needv} 个')
+    sess = sum(1 for r in rows if r.get('has_sess'))
+    arch = archive_names()
+    log('')
+    log(f'  合计 {len(rows)} 条：可用 {ok} 个，需实名 {needv} 个，'
+        f'有会话 {sess} 个，cookie 存档 {len(arch)} 份')
+    if arch:
+        log(f'  cookie 存档: {", ".join(arch[-6:])}'
+            f'{" …" if len(arch) > 6 else ""}')
