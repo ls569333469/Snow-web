@@ -222,6 +222,101 @@ def job_list():
 
 
 # ════════════════════════════════════════════════════════════════════
+#  功能矩阵与文档
+# ════════════════════════════════════════════════════════════════════
+
+# state: ok=已实现并实测通过 / part=已实现但有限制 / todo=未实现 / block=外部阻断
+FEATURES = [
+    ('环境自检', 'ok', 'doctor',
+     '检查依赖、邮箱建箱、代理出口 IP、TLS 指纹是否像 Chrome、数据概况'),
+    ('单号注册', 'ok', 'register --count 1',
+     '四步接口：restart → send-otp → confirm-otp → register-completion'),
+    ('邮箱快照时序', 'ok', 'register',
+     '快照必须在发码之前，否则秒到的邮件被当旧邮件跳过（曾造成 50% 超时）'),
+    ('CSRF 轮换处理', 'ok', 'register',
+     '每次请求前从 cookie 重读；register 后 cookie 会被删，属正常'),
+    ('confirm 400 重试', 'ok', 'register',
+     '报「请输入安全码」是瞬时的，换新码重试，最多三次'),
+    ('批量注册', 'ok', 'batch --count N --workers M',
+     '多子进程并行，逻辑只有一份；启动期崩溃自动重跑一次'),
+    ('验证要求探测', 'ok', 'verify --profile X',
+     '查 ccv-status 与 age-verification，判 REQUIRED 即跳过激活，省四十秒'),
+    ('激活（accept-tos）', 'ok', 'activate --profile X',
+     '点披露页按钮触发 accept-tos，把 isTosAccepted 从 false 变 true'),
+    ('激活（vm/wake）', 'ok', 'activate --profile X',
+     '回首页触发虚拟机唤醒，等到 admitted + hasProvisionedVm=true'),
+    ('取邀请码', 'ok', 'invite code --profile X',
+     'POST /api/hatch/invite，返回 code 与 30 次额度，自动入池'),
+    ('兑换邀请码', 'ok', 'invite redeem --profile X CODE',
+     '按 success 字段判定；自己码不能用；未激活返回 403'),
+    ('邀请码池', 'ok', 'invite board',
+     '取码先预扣、失败退还、死码标记，避免并发重复领'),
+    ('cookie 全量存档', 'ok', '任意流程后自动',
+     '含 domain/path/expires/httpOnly；会话 cookie 补远期有效期'),
+    ('cookie 恢复会话', 'ok', 'restore <存档>',
+     '注入存档重建会话，实测拿到 ELIGIBLE 活号并成功兑换'),
+    ('profile 自动注入', 'ok', '所有基于 profile 的命令',
+     'hatch_sess 不写盘，所以每次打开都从存档注入，实现跨进程复用'),
+    ('验证码登录', 'block', 'login --email X',
+     'Muse 服务端 send-otp 对已有账号返回 500 authenticationFailed'),
+    ('新号免实名注册', 'block', '—',
+     '政策变更：新账号一律要自拍 + 证件，换 IP、加真人行为均无效'),
+    ('邮箱裂变（主号→子号）', 'todo', 'fission',
+     '编排未写；兑换与取码已通，缺主号取码 → 子号兑换 → 池回流的循环'),
+    ('批量兑换', 'todo', 'invite redeem-many',
+     '待实现：一个码对多个账号批量兑换并汇总结果'),
+    ('一个号能兑几个码', 'todo', '—',
+     '未验证；需消耗真实账号的首次兑换机会'),
+    ('同号同码重复兑换', 'todo', '—',
+     '未验证；muse-dream 提过 already_redeemed 这个原因'),
+    ('兑换失败是否扣额度', 'todo', '—',
+     '未验证'),
+]
+
+DOC_ORDER = ['66', '67', '68', '69', '70', '71', '72', '73']
+
+
+def docs_dir():
+    return os.path.join(ROOT, 'docs')
+
+
+def doc_list():
+    d = docs_dir()
+    if not os.path.isdir(d):
+        return []
+    out = []
+    for f in os.listdir(d):
+        if f.endswith('.md'):
+            p = os.path.join(d, f)
+            out.append({'name': f,
+                        'size': os.path.getsize(p),
+                        'mtime': os.path.getmtime(p)})
+
+    def key(x):
+        head = x['name'].split('-')[0].split('·')[0].strip()
+        try:
+            return (0, int(head))
+        except ValueError:
+            return (1, 0)
+
+    out.sort(key=key)
+    return out
+
+
+def doc_read(name):
+    name = os.path.basename(name)
+    p = os.path.join(docs_dir(), name)
+    if not os.path.isfile(p):
+        return None
+    try:
+        with open(p, encoding='utf-8') as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+
+# ════════════════════════════════════════════════════════════════════
 #  HTTP
 # ════════════════════════════════════════════════════════════════════
 
@@ -245,12 +340,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split('?')[0]
+        if p == '/favicon.ico':
+            return self._send(204, b'', 'image/x-icon')
         if p == '/':
             return self._send(200, PAGE, 'text/html; charset=utf-8')
         if p == '/api/state':
             return self._send(200, json.dumps(state(), ensure_ascii=False))
         if p == '/api/jobs':
             return self._send(200, json.dumps(job_list(), ensure_ascii=False))
+        if p == '/api/features':
+            return self._send(200, json.dumps(
+                [{'name': n, 'state': s, 'entry': e, 'note': d}
+                 for n, s, e, d in FEATURES], ensure_ascii=False))
+        if p == '/api/docs':
+            return self._send(200, json.dumps(doc_list(), ensure_ascii=False))
+        if p.startswith('/api/doc'):
+            q = self.path.split('?', 1)[1] if '?' in self.path else ''
+            name = ''
+            for kv in q.split('&'):
+                if kv.startswith('name='):
+                    name = kv[5:]
+            from urllib.parse import unquote
+            txt = doc_read(unquote(name))
+            if txt is None:
+                return self._send(404, '{"error":"no such doc"}')
+            return self._send(200, json.dumps({'name': name, 'text': txt},
+                                              ensure_ascii=False))
         if p.startswith('/api/job/'):
             jid = p.rsplit('/', 1)[-1]
             q = self.path.split('?', 1)[1] if '?' in self.path else ''
@@ -391,8 +506,10 @@ padding:1px 5px;border-radius:3px;font-size:11px;color:#9ecbff}
 <nav>
   <button data-t="dash" class="on">概览</button>
   <button data-t="ops">操作</button>
+  <button data-t="feat">功能</button>
   <button data-t="flow">链路</button>
   <button data-t="design">设计</button>
+  <button data-t="docs">文档</button>
 </nav>
 <main>
 
@@ -455,6 +572,25 @@ padding:1px 5px;border-radius:3px;font-size:11px;color:#9ecbff}
 
   <div class="panel"><h2>日志 <span id="logtitle" class="chip dim">未选择</span>
     </h2><div class="body"><pre class="log" id="log"></pre></div></div>
+</section>
+
+<section id="feat" class="sec">
+  <div class="grid" id="featcards" style="margin-bottom:16px"></div>
+  <div class="panel"><h2>功能矩阵</h2><div class="body" style="padding:0">
+    <table id="tfeat"><thead><tr><th style="width:200px">功能</th>
+    <th style="width:80px">状态</th><th style="width:230px">入口命令</th>
+    <th>说明</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<section id="docs" class="sec">
+  <div class="split" style="grid-template-columns:260px 1fr">
+    <div class="panel"><h2>文档</h2><div class="body" style="padding:0">
+      <table id="tdoc"><thead><tr><th>文件</th></tr></thead>
+      <tbody></tbody></table></div></div>
+    <div class="panel"><h2>内容 <span id="doctitle" class="chip dim">未选择</span>
+      </h2><div class="body"><pre class="log" id="docbody"
+      style="height:620px;white-space:pre-wrap"></pre></div></div>
+  </div>
 </section>
 
 <section id="flow" class="sec">
@@ -663,6 +799,67 @@ Playwright 的同步接口跨线程会报 greenlet 错误，同进程并发必�
 loadState(); loadJobs();
 setInterval(()=>{if($('#dash').classList.contains('on'))loadState()},6000);
 setInterval(()=>{if($('#ops').classList.contains('on'))loadJobs()},4000);
+
+// ── 功能矩阵 ──
+const SMAP={ok:['已实现','ok'],part:['有限制','warn'],
+            todo:['未实现','dim'],block:['外部阻断','bad']};
+
+async function loadFeatures(){
+  const fs=await jget('/api/features');
+  const cnt={ok:0,part:0,todo:0,block:0};
+  fs.forEach(f=>cnt[f.state]=(cnt[f.state]||0)+1);
+  $('#featcards').innerHTML=[
+    ['已实现',cnt.ok,'ok'],['有限制',cnt.part,'warn'],
+    ['未实现',cnt.todo,''],['外部阻断',cnt.block,'bad'],
+  ].map(([k,v,c])=>`<div class="card"><div class="k">${k}</div>
+    <div class="v ${c}">${v}</div></div>`).join('');
+
+  $('#tfeat tbody').innerHTML=fs.map(f=>{
+    const [label,cls]=SMAP[f.state]||['?','dim'];
+    return `<tr><td><b>${f.name}</b></td>
+      <td>${chip(label,cls)}</td>
+      <td style="color:#9ecbff;font-family:ui-monospace,Consolas,monospace;
+        font-size:11px">${f.entry}</td>
+      <td style="color:#8b93a5">${f.note}</td></tr>`}).join('');
+}
+
+// ── 文档 ──
+async function loadDocs(){
+  const ds=await jget('/api/docs');
+  $('#tdoc tbody').innerHTML=ds.map(d=>{
+    const nm=d.name.replace(/\.md$/,'');
+    return `<tr><td><a href="#" onclick="openDoc('${encodeURIComponent(d.name)}');
+      return false" style="color:#9ecbff;text-decoration:none">${nm}</a></td></tr>`
+    }).join('')||'<tr><td style="color:#8b93a5">无文档</td></tr>';
+}
+
+window.openDoc=async enc=>{
+  const name=decodeURIComponent(enc);
+  $('#doctitle').textContent=name; $('#doctitle').className='chip ok';
+  const d=await jget('/api/doc?name='+encodeURIComponent(name));
+  let t=d.text||'';
+  // 极简 markdown 渲染：标题、列表、代码块、粗体
+  t=t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  t=t.replace(/^### (.*)$/gm,'<b style="color:#9ecbff">$1</b>');
+  t=t.replace(/^## (.*)$/gm,'<b style="color:#4c9aff;font-size:13.5px">$1</b>');
+  t=t.replace(/^# (.*)$/gm,'<b style="color:#4c9aff;font-size:15px">$1</b>');
+  t=t.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  t=t.replace(/`([^`]+)`/g,'<span style="color:#9ecbff">$1</span>');
+  $('#docbody').innerHTML=t;
+  $('#docbody').scrollTop=0;
+};
+
+let featLoaded=false, docLoaded=false;
+const _oldSwitch=$$('nav button');
+_oldSwitch.forEach(b=>{
+  const prev=b.onclick;
+  b.onclick=()=>{
+    prev&&prev();
+    const t=b.dataset.t;
+    if(t==='feat'&&!featLoaded){featLoaded=true;loadFeatures()}
+    if(t==='docs'&&!docLoaded){docLoaded=true;loadDocs()}
+  };
+});
 </script></body></html>
 '''
 
