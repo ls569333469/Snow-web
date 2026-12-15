@@ -65,7 +65,11 @@ class Sess:
         self.email = ''
         if self.region == 'direct':
             # 直连：不挂代理，用本机出口 IP。仅用于诊断「是不是代理 IP 的问题」
-            self.proxy, self.sid, self.ip = None, 'system', None
+            # 已按用户要求禁用直连：所有流量必须经 Shifter 代理。
+            # 直连会走本机网络（含 TUN/VPN），出口不可控、也无法复现。
+            raise RuntimeError(
+                'direct 模式已禁用：所有请求必须经 Shifter 代理。\n'
+                '请用 --region hk / us / jp 等真实代理地区。')
         elif proxy:
             # 外部传入代理：sid 未知，出口 IP 待查（open() 时查真实值）
             self.proxy, self.sid, self.ip = proxy, '', None
