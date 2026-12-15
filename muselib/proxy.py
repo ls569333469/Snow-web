@@ -46,7 +46,23 @@ __all__ = ['proxy_for', 'new_sid', 'pw_proxy', 'ip_via', 'ip_check',
 
 
 def new_proxy(region='hk', ttl=2400):
-    """要一个新代理（新 sid = 新出口 IP），返回 (proxy_url, sid, ip)。"""
+    """要一个新代理（新 sid = 新出口 IP），返回 (proxy_url, sid, ip)。
+
+    注意：新 sid 的**第一次**读取会拿到一个过渡 IP，等在第二次读取时就
+    已经切到真正的粘性 IP 了。实测：
+        创建瞬间 ip_check → 116.66.214.179
+        之后所有读取      → 123.202.50.35（稳定）
+    若把过渡值当成「发码时的 IP」记下来，后面每次比对都会误报「IP 变了」，
+    进而让人误判成代理失效。所以这里读两次，取稳定的那个。
+    """
+    import time as _t
+
     sid = new_sid()
     proxy = proxy_for(region, sid=sid, ttl=ttl)
-    return proxy, sid, ip_check(proxy)
+    first = ip_check(proxy)
+    _t.sleep(1.5)
+    second = ip_check(proxy)
+    if second and second != '?' and second != first:
+        log('    代理首次读取为过渡值 %s，稳定值 %s' % (first, second))
+        return proxy, sid, second
+    return proxy, sid, second or first
